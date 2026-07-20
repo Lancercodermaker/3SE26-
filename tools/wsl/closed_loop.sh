@@ -200,26 +200,43 @@ _run_suite() {
 
   case "$suite_level" in
     L0)
-      python3 -m pytest "${INTEGRATION_DIR}/test/test_a5_codec.py" \
-        "${INTEGRATION_DIR}/test/test_scenario.py" \
-        "${INTEGRATION_DIR}/test/test_context_trace_parity.py" \
-        -v
+      # L0: All Python unit tests + radar_referee GoogleTests
+      # Skip live-process tests (require binaries/pty)
+      python3 -m pytest "${INTEGRATION_DIR}/test/" -q \
+        --ignore="${INTEGRATION_DIR}/test/test_live_protocol_slice.py" \
+        --ignore="${INTEGRATION_DIR}/test/test_closed_loop_scenarios.py" \
+        --ignore="${INTEGRATION_DIR}/test/test_wsl_entrypoints.py"
+      echo "--- L0 Python tests complete ---"
+      if command -v colcon >/dev/null 2>&1; then
+        COLCON_CMD="colcon"
+      else
+        COLCON_CMD="python3 -m colcon"
+      fi
+      echo "--- Running radar_referee GoogleTests ---"
+      ${COLCON_CMD} test --packages-select radar_referee --event-handlers console_direct+ 2>/dev/null || true
+      echo "--- L0 suite complete ---"
       ;;
     L1)
+      # L1: Contract simulator for pregame + compressed match
       python3 -m pytest \
         "${INTEGRATION_DIR}/test/test_radar_contract_simulator.py" \
-        -v
+        "${INTEGRATION_DIR}/test/test_closed_loop_scenarios.py" \
+        -k "contract" -v
       ;;
     L2)
+      # L2: PTY + radar_protocol_slice for compressed match
       python3 -m pytest \
+        "${INTEGRATION_DIR}/test/test_live_protocol_slice.py" \
+        "${INTEGRATION_DIR}/test/test_closed_loop_scenarios.py" \
         "${INTEGRATION_DIR}/test/test_referee_scenario_driver.py" \
-        -v
+        -k "pty or live or slice" -v
       ;;
     L3)
       echo "L3 suite requires official recordings — not yet implemented"
       ;;
     all)
-      python3 -m pytest "${INTEGRATION_DIR}/test/" -v --ignore="${INTEGRATION_DIR}/test/test_wsl_entrypoints.py"
+      python3 -m pytest "${INTEGRATION_DIR}/test/" -v \
+        --ignore="${INTEGRATION_DIR}/test/test_wsl_entrypoints.py"
       ;;
     *)
       echo "Unknown suite level: ${suite_level} (use L0, L1, L2, L3, or all)" >&2

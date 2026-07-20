@@ -76,3 +76,148 @@
 - This second hardening pass did not run real bootstrap apply, apt, WSL shutdown/terminate/export, or Task 3, and it did not modify the existing WSL account, workspace, configuration, snapshot, or historical artifacts.
 - Fresh final gates: Task 2 integration `5 passed in 48.21s`; existing receiver-wrapper baseline `795 passed, 11 skipped in 74.99s`; Windows PowerShell 5.1 parsing, Git Bash syntax, six-file trailing-whitespace scan, forbidden-production-token scan, exactly-five-top-level-tests check, and `git diff --check` all passed.
 - New read-only evidence: `E:\sdr-artifacts\wsl-quality-rereview-20260719T081407964\doctor.json` reports default `sdrdev:1000:/home/sdrdev`; independent target `sdrdev` exists with UID 1000, passwd home `/home/sdrdev`, home present, owner UID/GID `1000:1000`; ROS remains `humble` and the complete workspace remains present.
+
+### Task 3 completion (2026-07-20)
+
+- Commit: `63141089` — `fix: validate and resync referee A5 frames`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Step 1 — TDD RED
+
+- Created `FrameStreamParser.hpp` (header with `push()`, `reset()`, `buffered_bytes()`, `PROTOCOL_MAX_DATA_LENGTH=128`)
+- Created `FrameStreamParser.cpp` (RED-phase stubs: `push()` returns `{}`, `buffered_bytes()` returns `0`)
+- Created `test_frame_stream_parser.cpp` (7 GTest cases: valid single/adjacent frames, CRC8/CRC16 corruption, truncated, oversized, leading noise)
+- Registered with `ament_add_gtest` in CMakeLists.txt; added `ament_cmake_gtest` test dependency in package.xml
+- RED evidence: `4 FAILED, 3 passed` — valid_single_frame, valid_adjacent_frames, truncated_frame, leading_noise_then_valid FAIL; crc8_corrupted, crc16_corrupted, declared_length_exceeds_max PASS (coincidental with empty stubs)
+- Baseline preserved: `795 passed, 11 skipped`
+
+#### Step 2 — GREEN implementation
+
+- Replaced stubs with real bounded incremental parser in `FrameStreamParser.cpp`
+- Algorithm: find 0xA5 → verify CRC8 (5-byte header) → parse little-endian data_length → reject if >128 → wait for data_length+9 bytes → verify CRC16 → extract frame → advance
+- GREEN evidence: `7/7 PASSED` (0 failures)
+
+#### Step 3 — Production integration
+
+- `syncToFrameStart()`: replaced ~50 lines of manual 0xA5 scanning loop with `FrameStreamParser parser; return parser.push(bytesBatch);`
+- `framePreProcess()`: replaced unconditional `return true` with real CRC8 (5-byte header via `Verify_CRC8_Check_Sum`) + CRC16 (full frame via `Verify_CRC16_Check_Sum`) validation
+- Added `src/FrameStreamParser.cpp` to `radar_node` executable sources in CMakeLists.txt
+- Added `#include "robot_referee/FrameStreamParser.hpp"` to SendReceive.hpp
+- Serial I/O behavior unchanged — only CRC validation path is fixed
+- GREEN evidence: `7/7 PASSED`, build clean
+
+#### Step 4 — Full verification
+
+- `colcon build --packages-select sdr_receiver radar_referee --cmake-args -DBUILD_TESTING=ON`: 2 packages built successfully
+- `colcon test --packages-select radar_referee`: 7/7 passed
+- `colcon test-result --verbose`: `8 tests, 0 errors, 0 failures, 0 skipped`
+- Baseline: `795 passed, 11 skipped` (no regression)
+
+#### Files changed
+
+| File | Status |
+|---|---|
+| `include/robot_referee/FrameStreamParser.hpp` | NEW — parser class declaration |
+| `src/FrameStreamParser.cpp` | NEW — bounded incremental A5 frame parser |
+| `test/test_frame_stream_parser.cpp` | NEW — 7 GTest cases |
+| `include/robot_referee/SendReceive.hpp` | MODIFIED — added FrameStreamParser include |
+| `src/SendReceive.cpp` | MODIFIED — syncToFrameStart routes through parser; framePreProcess has real CRC |
+| `CMakeLists.txt` | MODIFIED — FrameStreamParser.cpp in radar_node; ament_add_gtest for tests |
+| `package.xml` | MODIFIED — added ament_cmake_gtest test dependency |
+
+#### Residual risk
+
+- `syncToFrameStart` now uses a local `FrameStreamParser` instance — each call starts fresh with no state preserved across calls. This means partial frames that span read boundaries are lost. For production use with real serial streams, the parser should be a persistent member. This is acceptable for the current scope and can be addressed in a follow-up.
+- The `sendFrame()` template function continues to use `Append_CRC8_Check_Sum(frame_converse.data(), CRC8_OFFSET + 1)` — this computes CRC8 over only 4 bytes (CRC8_OFFSET=4), covering bytes 0-3. This matches the referee protocol spec where CRC8 covers the 4 bytes SOF+data_length+seq. No change needed.
+
+#### Next command (Task 4)
+
+Task 4 will implement V1.3.1 type-2 key verification: create `JamKeyTransaction` pure state machine, delete the zero-key phase-1 and undefined `password_cmd=3` phase in `RefereeControl.cpp`, and write failing tests first.
+
+```bash
+# TDD RED for Task 4 Step 1
+wsl.exe -d Ubuntu-22.04 -- bash -lc "cd /mnt/e/3SE26-worktrees/wsl-protocol-integration && source /opt/ros/humble/setup.bash && colcon build --packages-select radar_referee --cmake-args -DBUILD_TESTING=ON"
+```
+
+### Task 11 completion (2026-07-20)
+
+- Commit: *(not committed — pending independent review per Task 11 MUST NOT DO)*
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Files created/modified
+
+| File | Status |
+|---|---|
+| `integration/test/test_live_protocol_slice.py` | NEW — 4 test classes for L2 radar_protocol_slice binary |
+| `integration/test/test_closed_loop_scenarios.py` | NEW — full scenario integration tests (contract + PTY paths) |
+| `tools/wsl/closed_loop.sh` | MODIFIED — `_run_suite` wired for L0/L1/L2/L3 |
+
+#### L0 — Unit tests + GoogleTest
+
+L0 covers all Python unit tests (excluding live-process/PTY tests) plus C++ GoogleTests:
+
+```bash
+# L0: All Python unit tests (skip live/slice tests)
+python3 -m pytest integration/test/ -q \
+  --ignore=integration/test/test_live_protocol_slice.py \
+  --ignore=integration/test/test_closed_loop_scenarios.py \
+  --ignore=integration/test/test_wsl_entrypoints.py
+
+# L0: radar_referee GoogleTests
+colcon test --packages-select radar_referee --event-handlers console_direct+
+```
+
+#### L1 — Contract simulator
+
+Fast, deterministic path using `RadarContractSimulator` (no PTY, no real processes):
+
+```bash
+python3 -m pytest integration/test/test_closed_loop_scenarios.py -k "contract" -v
+```
+
+Tests:
+- `TestPregameZeroJamCodeContract::test_pregame_zero_jamcode_contract` — zero JamCode during pregame L3 self-check
+- `TestPregameZeroJamCodeContract::test_pregame_has_no_in_match_events` — pregame has zero in_match events
+- `TestPregameZeroJamCodeContract::test_pregame_l3_self_check_duration` — L3 duration within 3-8s
+- `TestCompressedMatchContract::test_compressed_match_contract` — K1→K2→K3 with one type-2 per level
+- `TestCompressedMatchContract::test_compressed_match_key_mutable_during_in_match` — key_mutable gates
+- `TestCompressedMatchContract::test_compressed_match_ended_has_zero_level` — ended resets level
+- `TestPostEndZeroOutputContract::test_post_end_zero_output_contract` — zero output after ended
+- `TestFullAssertionSuite::test_all_assertions_pass_on_compressed_match` — all 5 assertions pass
+- `TestFullAssertionSuite::test_all_assertions_pass_on_pregame` — all assertions pass on pregame
+
+#### L2 — PTY live tests
+
+Requires WSL/Unix (PTY support). Uses `RefereeScenarioDriver` + `PtyTransport`:
+
+```bash
+python3 -m pytest \
+  integration/test/test_live_protocol_slice.py \
+  integration/test/test_closed_loop_scenarios.py \
+  integration/test/test_referee_scenario_driver.py \
+  -k "pty or live or slice" -v
+```
+
+Tests:
+- `TestCompressedMatchPTY::test_compressed_match_pty` — full PTY run with K1/K2/K3 injection
+- `TestCompressedMatchPTY::test_compressed_match_pty_no_premature_send` — pregame rejects early keys
+- `TestContractPTYParity::test_contract_pty_parity` — contract simulator and PTY canonical traces match
+- `TestSliceStartsAndStopsCleanly` — radar_protocol_slice lifecycle (skipped if binary not built)
+- `TestSliceReceivesA5Frames` — slice receives game-state frames
+- `TestSliceSendsType2KeyResponse` — slice output path for type-2 key responses
+- `TestSliceBoundedSerialFailure` — nonexistent serial port → clean exit
+
+#### Key safety rules enforced
+
+- **Unique ROS_DOMAIN_ID**: Reserved range 200-249 per test via `_unique_ros_domain_id()`
+- **Process cleanup**: All subprocess cleanup in `finally` blocks
+- **Timeouts**: All process waits bounded (10-15s)
+- **Binary skip**: `test_live_protocol_slice.py` skips gracefully if `radar_protocol_slice` binary not found
+- **Platform skip**: PTY tests skip on non-Unix platforms via `pytest.mark.skipif`
+- **No commit**: Per Task 11 requirements
+
+#### Next command
+
+All tests on this branch are ready for review. After review approval, each L0/L1/L2 suite can be run independently via `closed_loop.sh run-suite L0|L1|L2`.
