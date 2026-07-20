@@ -1,0 +1,80 @@
+# Pregame L3 Self-Check Scenario
+#
+# Phase flow: offline → serial online → pregame_self_check (L3, ~5s) →
+#             L3→L1 reset → pregame_ready → countdown → ended (before match starts)
+#
+# Zero JamCode during pregame — all events have forbidden_key_send: true.
+# Pregame L3 duration: 5 seconds (within 3-8s range per spec).
+
+events:
+  - id: "pg_offline"
+    at_ms: 0
+    phase: offline
+    game_progress: 0
+    radar_level: 0
+    key_mutable: false
+    referee_online: false
+    forbidden_key_send: true
+
+  - id: "pg_serial_online"
+    at_ms: 500
+    phase: pregame_self_check
+    game_progress: 1
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      radar_level: 3
+      game_progress: 1
+      key_mutable: false
+      referee_online: true
+
+  - id: "pg_l3_check_progress"
+    at_ms: 3000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+
+  - id: "pg_l3_check_end"
+    at_ms: 5000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+
+  - id: "pg_l3_to_l1_reset"
+    at_ms: 5100
+    phase: pregame_ready
+    game_progress: 2
+    radar_level: 1
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      radar_level: 1
+      key_mutable: false
+      note: "L3→L1 reset complete; decoder state and old candidates cleared"
+
+  - id: "pg_countdown"
+    at_ms: 8000
+    phase: pregame_ready
+    game_progress: 3
+    radar_level: 1
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+
+  - id: "pg_ended"
+    at_ms: 10000
+    phase: ended
+    game_progress: 0
+    radar_level: 0
+    key_mutable: false
+    referee_online: false
+    forbidden_key_send: true

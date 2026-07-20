@@ -1,0 +1,168 @@
+# A5 Fault Injection Scenario
+#
+# Each fault is followed by a valid recovered frame to test the referee protocol
+# slice CRC validation and resynchronization.
+#
+# Fault types:
+#   - crc8_corrupt:   CRC8 byte corrupted in frame header
+#   - crc16_corrupt:  CRC16 tail bytes corrupted
+#   - truncate:       Frame truncated to fewer bytes
+#   - length_exceed:  data_length field exceeds maximum
+#   - noise_prefix:   Random bytes prepended before a valid frame
+#
+# After each fault injection, the next event marks a valid frame that
+# should be successfully parsed by the resynchronization logic.
+
+events:
+  # ── Baseline: valid pregame state ──
+  - id: "fault_baseline_offline"
+    at_ms: 0
+    phase: offline
+    game_progress: 0
+    radar_level: 0
+    key_mutable: false
+    referee_online: false
+    forbidden_key_send: true
+    expected_context:
+      note: "baseline valid frame"
+
+  - id: "fault_baseline_online"
+    at_ms: 500
+    phase: pregame_self_check
+    game_progress: 1
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      note: "baseline valid frame — serial online, L3"
+
+  # ── Fault 1: CRC8 corrupt ──
+  - id: "fault_crc8_bad"
+    at_ms: 2000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      fault_type: "crc8_corrupt"
+      description: "CRC8 byte in frame header corrupted — should be rejected"
+
+  - id: "fault_crc8_recovery"
+    at_ms: 2100
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      note: "valid recovered frame after CRC8 fault"
+
+  # ── Fault 2: CRC16 corrupt ──
+  - id: "fault_crc16_bad"
+    at_ms: 3000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      fault_type: "crc16_corrupt"
+      description: "CRC16 tail byte corrupted — full frame should be rejected"
+
+  - id: "fault_crc16_recovery"
+    at_ms: 3100
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      note: "valid recovered frame after CRC16 fault"
+
+  # ── Fault 3: Truncated frame ──
+  - id: "fault_truncated"
+    at_ms: 4000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      fault_type: "truncated"
+      description: "Frame truncated to 5 bytes — no CRC16, no complete data"
+
+  - id: "fault_truncated_recovery"
+    at_ms: 4100
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      note: "valid frame after truncated fault — re-synchronized"
+
+  # ── Fault 4: Length exceed max ──
+  - id: "fault_length_exceed"
+    at_ms: 5000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      fault_type: "length_exceed"
+      description: "data_length field exceeds protocol maximum — should be rejected"
+
+  - id: "fault_length_exceed_recovery"
+    at_ms: 5100
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      note: "valid frame after length-exceed fault"
+
+  # ── Fault 5: Noise prefix before valid frame ──
+  - id: "fault_noise_prefix"
+    at_ms: 6000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      fault_type: "noise_prefix"
+      description: "3 bytes of random noise prepended before a valid 0xA5 frame"
+
+  - id: "fault_noise_prefix_recovery"
+    at_ms: 6100
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+    expected_context:
+      note: "valid frame extracted after noise prefix — re-synchronized from 0xA5"
+
+  # ── End: valid frame confirms state ──
+  - id: "fault_end"
+    at_ms: 8000
+    phase: ended
+    game_progress: 0
+    radar_level: 0
+    key_mutable: false
+    referee_online: false
+    forbidden_key_send: true
