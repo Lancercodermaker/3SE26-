@@ -44,7 +44,7 @@ def test_header_declares_radar_context_publisher_contract():
 def test_constructor_creates_single_authoritative_reliable_publisher():
     source = SOURCE_PATH.read_text(encoding="utf-8")
     constructor_body = _normalize_whitespace(
-        _extract_braced_region(source, "RefereeControl::RefereeControl()")
+        _extract_braced_region(source, "RefereeControl::RefereeControl(bool protocol_only)")
     )
     expected_creation = _normalize_whitespace(
         """

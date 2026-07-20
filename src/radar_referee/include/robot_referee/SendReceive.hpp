@@ -1,6 +1,10 @@
 #include <boost/asio.hpp>
 #include "rclcpp/rclcpp.hpp"
 #include <variant>
+#include <string>
+#include <chrono>
+#include <thread>
+#include <stdexcept>
 #include "robot_referee/RefereeProtocol.hpp"
 #include "robot_referee/CRC.hpp"
 #include "robot_referee/FrameStreamParser.hpp"
@@ -59,6 +63,25 @@ void sendFrame(SerialPort &sp, frame_t& frame, T* data, uint16_t dataLength)
  * @return 成功打开返回true，否则返回false
  */
 bool setupSerialPort(SerialPort &sp, const std::string& port="/dev/ttyUSB0", uint32_t baudrate=115200, uint32_t timeout_ms=100);
+
+/**
+ * @brief Validate and resolve the serial port path.
+ * @param input The serial port path to validate.
+ * @return The validated path.
+ * @throws std::invalid_argument if the path is empty or does not start with /dev/
+ *         (or /dev/pts/ for testing pseudo-terminals).
+ */
+std::string resolveSerialPort(const std::string& input);
+
+/**
+ * @brief Open serial port with bounded retry.
+ * @param sp Reference to serial port object.
+ * @param port The serial port path.
+ * @param timeout Maximum cumulative time to retry opening the port.
+ * @return true if the port was opened successfully, false if timeout expired.
+ */
+bool setupSerialPortWithRetry(SerialPort &sp, const std::string& port,
+                               std::chrono::milliseconds timeout);
 
 
 /**

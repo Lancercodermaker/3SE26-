@@ -19,14 +19,38 @@ find_package(vision_interface REQUIRED)
 find_package(sdr_receiver REQUIRED)
 find_package(ament_cmake_gtest REQUIRED)
 
-add_executable(radar_node
-  src/node_main.cpp
+# --- Shared protocol object library ---
+# Both radar_node and radar_protocol_slice link the SAME production sources.
+add_library(radar_protocol OBJECT
   src/RefereeControl.cpp
-  src/CRC.cpp
   src/SendReceive.cpp
+  src/CRC.cpp
   src/FrameStreamParser.cpp
   src/JamKeyTransaction.cpp
   src/log_sys.cpp
+)
+
+target_include_directories(radar_protocol PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${OpenCV_INCLUDE_DIRS}
+)
+
+ament_target_dependencies(radar_protocol
+  rclcpp
+  std_msgs
+  vision_interface
+  sdr_receiver
+)
+
+target_link_libraries(radar_protocol
+  ${OpenCV_LIBS}
+  Boost::system
+)
+
+# --- Full radar node ---
+add_executable(radar_node
+  src/node_main.cpp
+  $<TARGET_OBJECTS:radar_protocol>
 )
 
 target_include_directories(radar_node PUBLIC
@@ -46,7 +70,31 @@ target_link_libraries(radar_node
   Boost::system
 )
 
-install(TARGETS radar_node
+# --- Protocol slice (minimal: serial + jam-code + key + spin) ---
+add_executable(radar_protocol_slice
+  src/protocol_slice_main.cpp
+  $<TARGET_OBJECTS:radar_protocol>
+)
+
+target_include_directories(radar_protocol_slice PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${OpenCV_INCLUDE_DIRS}
+)
+
+ament_target_dependencies(radar_protocol_slice
+  rclcpp
+  std_msgs
+  vision_interface
+  sdr_receiver
+)
+
+target_link_libraries(radar_protocol_slice
+  ${OpenCV_LIBS}
+  Boost::system
+)
+
+# --- Install ---
+install(TARGETS radar_node radar_protocol_slice
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -81,6 +129,29 @@ ament_add_gtest(test_jam_key_transaction
 
 target_include_directories(test_jam_key_transaction PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+ament_add_gtest(test_serial_configuration
+  test/test_serial_configuration.cpp
+  src/SendReceive.cpp
+  src/CRC.cpp
+  src/FrameStreamParser.cpp
+)
+
+target_include_directories(test_serial_configuration PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+ament_target_dependencies(test_serial_configuration
+  rclcpp
+  std_msgs
+  vision_interface
+  sdr_receiver
+)
+
+target_link_libraries(test_serial_configuration
+  ${OpenCV_LIBS}
+  Boost::system
 )
 
 ament_package()

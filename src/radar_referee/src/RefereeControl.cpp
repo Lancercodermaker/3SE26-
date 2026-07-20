@@ -263,8 +263,12 @@ void RefereeControl::processWirelessEvent(const sdr_receiver::msg::RadarWireless
 }
  
 
-RefereeControl::RefereeControl(): Node("referee_control_node"),_timeThreshold(1500),_guessThreshold(20), _sp(_io)
+RefereeControl::RefereeControl(bool protocol_only): Node("referee_control_node"), _sp(_io), _protocol_only(protocol_only), _timeThreshold(1500), _guessThreshold(20)
 {
+    // Declare configurable serial parameters
+    this->declare_parameter<std::string>("serial_port", "/dev/ttyUSB0");
+    this->declare_parameter<int>("serial_open_timeout_ms", 5000);
+
     std::time_t now = std::time(nullptr);
     std::ostringstream oss;
     oss << std::put_time(std::localtime(&now), "%Y-%m-%d_%H-%M-%S");
@@ -280,22 +284,44 @@ RefereeControl::~RefereeControl() {}
 
 void RefereeControl::refereeInit()
 {
-    _location_Sub = this->create_subscription<vision_interface::msg::Radar2Sentry>("/Radar2Sentry",10,
-        std::bind(&RefereeControl::robotLocationCallback, this, std::placeholders::_1));
+    // --- Resolve serial port path from ROS param ---
+    std::string serialPort;
+    try
+    {
+        serialPort = this->get_parameter("serial_port").as_string();
+        serialPort = resolveSerialPort(serialPort);
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_ERROR(this->get_logger(), "Serial port configuration error: %s", e.what());
+        _logger.ERROR("Serial port configuration error: " + std::string(e.what()));
+        rclcpp::shutdown();
+        return;
+    }
+    int timeoutMs = this->get_parameter("serial_open_timeout_ms").as_int();
+    if (timeoutMs < 0) timeoutMs = 5000;
 
+    // --- Subscriptions common to both full node and protocol slice ---
     _wirelessFrame_Sub = this->create_subscription<sdr_receiver::msg::RadarWirelessFrame>("/sdr/radar_wireless/raw_frame",10,
         std::bind(&RefereeControl::wirelessFrameCallback, this, std::placeholders::_1));
 
     _wirelessKey_Sub = this->create_subscription<sdr_receiver::msg::JamCode>("/sdr/jam_code",10,
         std::bind(&RefereeControl::wirelessKeyCallback, this, std::placeholders::_1));
 
-    _detectResult_Sub = this->create_subscription<vision_interface::msg::DetectResult>("/detect_result",rclcpp::SensorDataQoS(),
-        std::bind(&RefereeControl::detectResultCallback, this, std::placeholders::_1));
+    // --- Subscriptions skipped in protocol-only slice mode ---
+    if (!_protocol_only)
+    {
+        _location_Sub = this->create_subscription<vision_interface::msg::Radar2Sentry>("/Radar2Sentry",10,
+            std::bind(&RefereeControl::robotLocationCallback, this, std::placeholders::_1));
+
+        _detectResult_Sub = this->create_subscription<vision_interface::msg::DetectResult>("/detect_result",rclcpp::SensorDataQoS(),
+            std::bind(&RefereeControl::detectResultCallback, this, std::placeholders::_1));
+
+        _matchInfo_Pub = this->create_publisher<vision_interface::msg::MatchInfo>("/match_info",10);
+    }
 
     // _matchInfo_Sub = this->create_subscription<vision_interface::msg::MatchInfo>("/match_info",10,
     //     std::bind(&RefereeControl::matchInfoCallback, this, std::placeholders::_1));
-
-    _matchInfo_Pub = this->create_publisher<vision_interface::msg::MatchInfo>("/match_info",10);
 
     for (int i = 0; i < 6; i++)
     {
@@ -321,7 +347,24 @@ void RefereeControl::refereeInit()
     _init_locked = false;
     std::cout << "refereeInit" << std::endl;
     _logger.INFO("refereeInit");
-    while (!setupSerialPort(this->_sp)) {}
+
+    // --- Bounded serial retry (replaces infinite while-loop) ---
+    RCLCPP_INFO(this->get_logger(), "Opening serial port %s (timeout %d ms)...",
+                serialPort.c_str(), timeoutMs);
+    _logger.INFO("Opening serial port " + serialPort + " (timeout " + std::to_string(timeoutMs) + " ms)");
+
+    if (!setupSerialPortWithRetry(this->_sp, serialPort, std::chrono::milliseconds(timeoutMs)))
+    {
+        RCLCPP_ERROR(this->get_logger(), "Failed to open serial port %s within %d ms",
+                     serialPort.c_str(), timeoutMs);
+        _logger.ERROR("Failed to open serial port " + serialPort + " within " +
+                      std::to_string(timeoutMs) + " ms");
+        rclcpp::shutdown();
+        return;
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Serial port %s opened successfully", serialPort.c_str());
+    _logger.INFO("Serial port " + serialPort + " opened successfully");
 }
 
 void RefereeControl::mapPolygonInit()

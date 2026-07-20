@@ -139,6 +139,7 @@ private:
     uint32_t _event;                                //解析波获得的增益事件
     uint8_t _jam_level;                      //己方加密等级（1-3）
     bool _key_mutable;                           //当前是否可以修改密钥
+    bool _protocol_only;                     // protocol-only slice mode (skip location/vul/robot-info/event-info/outpost)
     std::chrono::milliseconds _timeThreshold;    // 超时时间
     int _guessThreshold;                    // 超时预测次数
     uint8_t _game_progress;                 // 当前比赛阶段
@@ -155,7 +156,7 @@ private:
     Logger _logger;
 
 public:
-    RefereeControl();
+    RefereeControl(bool protocol_only = false);
     ~RefereeControl();
 
     void refereeInit();

@@ -45,6 +45,40 @@ bool setupSerialPort(SerialPort &sp, const std::string& port, uint32_t baudrate,
     return false;
 }
 
+std::string resolveSerialPort(const std::string& input)
+{
+    if (input.empty())
+    {
+        throw std::invalid_argument("serial_port must not be empty");
+    }
+    // Accept /dev/pts/* for testing pseudo-terminals
+    if (input.rfind("/dev/pts/", 0) == 0)
+    {
+        return input;
+    }
+    // Reject anything not starting with /dev/
+    if (input.rfind("/dev/", 0) != 0)
+    {
+        throw std::invalid_argument("serial_port must start with /dev/, got: " + input);
+    }
+    return input;
+}
+
+bool setupSerialPortWithRetry(SerialPort &sp, const std::string& port,
+                               std::chrono::milliseconds timeout)
+{
+    auto start = std::chrono::steady_clock::now();
+    while (!setupSerialPort(sp, port))
+    {
+        if (std::chrono::steady_clock::now() - start > timeout)
+        {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return true;
+}
+
 
 std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, size_t bufferSize, int timeout_ms)
 {
