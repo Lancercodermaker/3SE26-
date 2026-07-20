@@ -7,8 +7,72 @@
 - Implementation worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
 - User-approved path override: use the sibling worktree above, not the prior `E:\sdr\.worktrees\wsl-protocol-integration` path.
 - Baseline command: `python -m pytest sdr_receiver_py_wrapper\test -q`
-- Baseline environment: only in the test process, compose `PATH` from the machine and current-user PATH so `python` resolves to installed Python 3.10.11, and set `PYTHONPATH=E:\sdr\.worktrees\open-source-replacement-docs\sdr_receiver_py_wrapper`; neither variable was persisted, and no dependencies or editable install were added.
-- Baseline result: `795 passed, 11 skipped in 61.63s (0:01:01)` (exit 0).
+- Baseline environment: only in the test process, compose `PATH` from the machine and current-user PATH so `python` resolves to installed Python 3.10.11, and set `PYTHONPATH=E:\3SE26-worktrees\wsl-protocol-integration\sdr_receiver_py_wrapper`; neither variable was persisted, and no Python dependencies or editable install were added.
+- Task 1 baseline result: `795 passed, 11 skipped in 61.63s (0:01:01)` (exit 0).
 - Frozen design: `docs/superpowers/specs/2026-07-18-wsl-local-three-node-closed-loop-design.md`
-- Continuation plan: `docs/superpowers/plans/2026-07-18-wsl-local-three-node-closed-loop.md`; start from Task 2 only after explicit user authorization.
-- Required next command / Task 2 verification command: `tools/wsl/closed-loop.ps1 doctor`; run it only after Task 2 creates that entry point.
+- Continuation plan: `docs/superpowers/plans/2026-07-18-wsl-local-three-node-closed-loop.md`; Task 2 is complete but remains uncommitted pending independent reviews.
+- Task 1/2 implementation base: branch `codex/wsl-protocol-integration`, HEAD `2cdb35ec98345ff7014a9b67c12ccbebb22329c7`.
+
+## Task 2 pre-apply handoff
+
+- Task 2 entry points now implement a read-only `doctor`, deterministic `bootstrap-plan`, exact SHA-256 plus confirmation gated `bootstrap-apply`, WSL export with a hash manifest, a non-root runtime guard, and a print-only `restore-guide`.
+- Repository mount/path override: `/mnt/e/3SE26-worktrees/wsl-protocol-integration`.
+- Bootstrap allowlist: create only `sdrdev`, set only the `/etc/wsl.conf` `[user] default=sdrdev` key, install only doctor-reported missing packages listed in `tools/wsl/bootstrap_manifest.yaml`, and create only `/home/sdrdev/3SE26-` from the repository mount.
+- Safety invariant: automation never unregisters a distribution, deletes a snapshot/user/home/history, or changes Windows networking, firewall, or proxy settings.
+- Current gate: the exact approved bootstrap plan was applied successfully; Task 3 must not start without separate explicit user authorization.
+
+### Pre-apply approval boundary (2026-07-19)
+
+- TDD RED evidence: the initial five tests failed because the entry points did not exist; later focused RED cases reproduced mixed WSL stream encodings, command-line shell expansion, and locale-dependent version/proxy parsing before each fix.
+- GREEN evidence: `python -m pytest integration/test/test_wsl_entrypoints.py -q` -> `5 passed`; `python -m pytest sdr_receiver_py_wrapper\test -q` -> `795 passed, 11 skipped`; PowerShell/Bash syntax checks and `git diff --check` passed.
+- Doctor: `E:\sdr-artifacts\wsl-doctor\doctor.json`; Ubuntu 22.04, WSL 2.6.3.0, kernel 6.6.87.2, default `root`/UID 0, repository mount `/mnt/e/3SE26-worktrees/wsl-protocol-integration`, localhost proxy warning recorded, and only `python3-pip` missing from the manifest dependencies.
+- Snapshot: `E:\wsl-snapshots\Ubuntu-22.04-20260719T023051266-0400.tar`; 4,138,076,160 bytes; SHA-256 `BF406F4A84F3D741EE336B8D772461C8DA23B01F9BF499D6C830920A30DF2824`; manifest `E:\wsl-snapshots\Ubuntu-22.04-20260719T023051266-0400.tar.json` verified against a fresh hash.
+- Bootstrap plan: `E:\sdr-artifacts\wsl-bootstrap\bootstrap-plan.json`; SHA-256 `FB54400074F286528A11F80A8597DC580D27E154EC620D384F3EF8997D84AC37`.
+- The exact plan contains, in order: create `sdrdev`, set the `/etc/wsl.conf` default user, install missing `python3-pip`, and create `/home/sdrdev/3SE26-` from the approved repository mount.
+- Operator approval was received for this exact plan SHA-256 before apply.
+
+### Task 2 completion (2026-07-19)
+
+- Apply command log: `E:\sdr-artifacts\wsl-bootstrap\bootstrap-apply-command-log.json`; its approved plan SHA-256 is `FB54400074F286528A11F80A8597DC580D27E154EC620D384F3EF8997D84AC37`, and it contains exactly the four approved mutations in plan order, all `succeeded`.
+- Actual mutations: created `sdrdev`; preserved the existing `[boot] systemd=true` setting and added only `[user] default=sdrdev` to `/etc/wsl.conf`; installed only missing `python3-pip`; created `/home/sdrdev/3SE26-` from `/mnt/e/3SE26-worktrees/wsl-protocol-integration` with owner `sdrdev:sdrdev`.
+- Doctor-before: `E:\sdr-artifacts\wsl-doctor\doctor.json`, default `root`/UID 0, `python3-pip` absent, workspace absent.
+- Doctor-after: `E:\sdr-artifacts\wsl-doctor-after\doctor.json`, default `sdrdev`/UID 1000, `python3-pip` present, workspace present; direct `stat` reported `sdrdev:sdrdev:1000:1000`.
+- Post-apply verification: `python -m pytest integration/test/test_wsl_entrypoints.py -q` -> `5 passed in 7.58s`; `python -m pytest sdr_receiver_py_wrapper\test -q` -> `795 passed, 11 skipped in 66.01s`; PowerShell/Bash syntax and `git diff --check` passed.
+- Snapshot rollback point remains `E:\wsl-snapshots\Ubuntu-22.04-20260719T023051266-0400.tar`, 4,138,076,160 bytes, SHA-256 `BF406F4A84F3D741EE336B8D772461C8DA23B01F9BF499D6C830920A30DF2824`, with verified manifest `E:\wsl-snapshots\Ubuntu-22.04-20260719T023051266-0400.tar.json`.
+- Residual risk: WSL continues to report that the Windows localhost proxy is not mirrored into NAT-mode WSL. The approved apt install succeeded; automation did not change proxy, network, DNS, or firewall settings. Offline closed-loop work is not blocked, but future network access may require an operator decision.
+- Task 3 is not authorized. After separate authorization, begin Task 3 Step 1 by creating/registering the failing `FrameStreamParser` tests before production changes, then run as non-root `sdrdev`: `wsl.exe -d Ubuntu-22.04 -- bash -lc "cd /mnt/e/3SE26-worktrees/wsl-protocol-integration && source /opt/ros/humble/setup.bash && colcon test --packages-select radar_referee --event-handlers console_direct+"`. Expected RED: the parser/test target does not yet exist.
+
+### Task 2 requirements-review fixes (2026-07-19)
+
+- Recording safety: the executable `wsl.exe` stub now reads stdin exactly once, JSON-escapes and records it beside argv, and the shared safety scanner checks both. Existing doctor/apply tests require non-empty `sh -s` payloads and prove stdin containing deletion, firewall, proxy, or network-setting commands is rejected.
+- Live stale-plan gate: immediately before any mutation or started apply-log entry, `bootstrap-apply` now runs a read-only in-memory doctor and compares live distribution, default identity, repository mount, and current ordered mutation intent with the bound approved plan. Disk-free and proxy-warning fluctuations do not make a plan stale; changes affecting user, dependencies, or workspace do.
+- ROS discovery: doctor still prefers a non-empty `ROS_DISTRO`; otherwise it reads installed directories below `/opt/ros`, sorts names with the C locale, and reports the deterministic comma-separated result. It does not source setup files or invent an installation.
+- WSL configuration failure safety: the awk fallback that could replace `/etc/wsl.conf` with only `[user]` content was removed. With `set -eu`, awk failure stops before chmod/chown/mv, preserves the original target, leaves the temporary file as evidence, and prevents all later mutations.
+- Review-fix TDD evidence: stdin recording/scanning RED failed on the missing `stdin` field, then doctor/apply GREEN passed; live-state RED showed stale apply exit 0, then GREEN rejected it before mutations; ROS RED reported an empty distro, then GREEN reported `humble`; wsl.conf RED showed simulated awk failure incorrectly continuing, then GREEN stopped at the second mutation. Final Task 2 suite: `5 passed in 12.71s`.
+- Full post-fix baseline: `795 passed, 11 skipped in 51.65s`; PowerShell/Bash syntax, `git diff --check`, forbidden-production-token scan, and destructive-fallback scan passed.
+- New read-only review evidence: `E:\sdr-artifacts\wsl-review-fix-20260719\doctor.json` reports `ros_distro=humble`, default `sdrdev`/UID 1000, `python3-pip` and workspace present. Direct checks reconfirmed workspace owner `sdrdev:sdrdev:1000:1000` and unchanged approved `/etc/wsl.conf`. Historical doctor-before/after artifacts were not overwritten.
+- No bootstrap apply, apt, terminate, export, Task 3 command, stage, commit, or push was run during these review fixes.
+
+### Task 2 quality-review hardening (2026-07-19)
+
+- The successful real bootstrap apply and snapshot export documented above predate this hardening pass. This pass changes the safety behavior of future runs only; it did not re-run bootstrap apply, apt, WSL shutdown/terminate/export, or any Task 3 command, and it did not overwrite historical before/after evidence.
+- Approval rejection now has explicit zero-mutation coverage for missing hash, wrong hash, and missing confirmation. Apply also acquires `bootstrap-apply.lock` with atomic create-new semantics before the live doctor; a competing or retained lock rejects without a live WSL probe or mutation. Locks remain as durable evidence after success or failure.
+- Apply command-log updates now use a unique same-directory temporary file, flush-to-disk, and atomic replacement. Unique `.previous` files retain the prior valid JSON states and avoid the null-backup incompatibility in Windows PowerShell 5.1.
+- Existing or newly created `sdrdev` accounts are verified with both passwd and `id`: UID 0 or a home other than `/home/sdrdev` fails closed. A missing `/etc/wsl.conf` is safely generated from `/dev/null`; errors reading or transforming an existing file still stop before replacement.
+- Workspace presence now requires a directory owned by `sdrdev` plus tracked repository sentinels. Creation copies into a unique same-filesystem staging directory, verifies ownership and sentinels, and publishes with no-clobber rename; copy/chown/verification or destination races leave staging evidence and never expose a partial final workspace.
+- Snapshot export now writes a unique same-directory staging file, verifies non-empty content and SHA-256, then publishes with atomic no-overwrite move. Its manifest is likewise flushed to a unique staging file and moved without overwrite. Automated fake-WSL scenarios cover success, occupied snapshot, occupied manifest, and failed export without invoking real WSL export or shutdown.
+- The runtime UID guard is now executed in Git Bash with a controlled `id` shim: UID 0 exits 64 with the exact guard message, while UID 1000 reaches the Task 2 placeholder and exits 69. This test does not rely on the recording WSL stub for the guard result.
+- Each review item followed a focused RED/GREEN boundary. The last focused results were apply locking/logging `1 passed in 26.35s`, export publication `1 passed in 4.62s`, and actual Bash guard execution `1 passed in 2.11s`.
+- Fresh final gates: Task 2 integration `5 passed in 34.06s`; existing receiver-wrapper baseline `795 passed, 11 skipped in 63.58s`; Windows PowerShell 5.1 parsing, Git Bash syntax, trailing-whitespace scan, forbidden-production-token scan, exactly-five-top-level-tests check, and `git diff --check` all passed.
+- New read-only evidence: `E:\sdr-artifacts\wsl-quality-review-20260719T062626001\doctor.json` reports Ubuntu 22.04, `sdrdev`/UID 1000, ROS `humble`, and complete workspace present. Separate read-only commands reconfirmed owner `sdrdev:sdrdev:1000:1000` and both approved `/etc/wsl.conf` settings (`[boot] systemd=true`, `[user] default=sdrdev`). The localhost-proxy warning remains; no network setting was changed.
+
+### Task 2 second quality-review hardening (2026-07-19)
+
+- Doctor now reports the default identity home and an independently probed target `sdrdev` record: account existence, UID, passwd home, approved-home presence, and home owner UID/GID. Bootstrap planning creates `sdrdev` only when that target account is absent, sets the default user independently, and fails closed for UID 0, incorrect passwd home, missing home, or owner-UID mismatch. The mutation also rejects a pre-existing home before creation and fully revalidates existing/new accounts afterward.
+- Snapshot and manifest staging share one unique operation ID. If manifest staging, flush, or no-overwrite publication fails after the tar was published, that tar is atomically renamed to `.tar.unmanifested.<guid>`; an existing manifest remains byte-for-byte unchanged. If quarantine also fails, the combined error names both failures and retained evidence paths.
+- Export tests now read the recording log after all fake-export scenarios and scan the complete log. All five scenarios require exactly one `--shutdown` followed by one `--export`, with exact distribution argv and a distinct hidden staging destination rather than a final tar path.
+- A broken `/etc/wsl.conf` symlink is treated as existing with `[ -e "$target" ] || [ -L "$target" ]`; read/awk failure stops before replacement and later mutations. Hermetic Git Bash execution additionally proves the captured production stdin preserves an MSYS shortcut broken symlink.
+- Captured production stdin for create-user, wsl.conf transformation, and workspace publication is now executed in Git Bash against pytest temporary trees. Tests assert every fixed absolute path was replaced before execution; real awk/cp/mv/mktemp/test behavior is retained, while only account/owner operations are controlled by PATH shims. Covered behavior includes user conflict/pre-existing home/new-user validation, absent/existing/awk-failed/broken-link wsl.conf, and workspace copy failure versus successful atomic publication.
+- This second hardening pass did not run real bootstrap apply, apt, WSL shutdown/terminate/export, or Task 3, and it did not modify the existing WSL account, workspace, configuration, snapshot, or historical artifacts.
+- Fresh final gates: Task 2 integration `5 passed in 48.21s`; existing receiver-wrapper baseline `795 passed, 11 skipped in 74.99s`; Windows PowerShell 5.1 parsing, Git Bash syntax, six-file trailing-whitespace scan, forbidden-production-token scan, exactly-five-top-level-tests check, and `git diff --check` all passed.
+- New read-only evidence: `E:\sdr-artifacts\wsl-quality-rereview-20260719T081407964\doctor.json` reports default `sdrdev:1000:/home/sdrdev`; independent target `sdrdev` exists with UID 1000, passwd home `/home/sdrdev`, home present, owner UID/GID `1000:1000`; ROS remains `humble` and the complete workspace remains present.

@@ -233,7 +233,7 @@ Expected: tests pass, snapshot identity is recorded in the handoff, and the work
 - Modify: `src/radar_referee/CMakeLists.txt`
 - Modify: `src/radar_referee/package.xml`
 
-- [ ] **Step 1: Add failing parser tests before production changes**
+- [x] **Step 1: Add failing parser tests before production changes**
 
 Cover valid single/adjacent frames, CRC8 corruption, CRC16 corruption, truncated frames, declared length above the chosen protocol maximum, leading noise, and a bad frame followed by a valid frame. Register `test_frame_stream_parser.cpp` with `ament_add_gtest` in CMake before the first run so the missing parser produces a compile failure. The boundary assertions must include:
 
@@ -255,15 +255,15 @@ colcon test --packages-select radar_referee --event-handlers console_direct+
 
 Expected: FAIL because the parser/test target does not exist.
 
-- [ ] **Step 2: Implement a bounded incremental parser**
+- [x] **Step 2: Implement a bounded incremental parser**
 
 The parser must seek `0xA5`, wait for the full five-byte header, verify CRC8 across all five header bytes, decode little-endian `data_length`, reject values above a named maximum, wait for exactly `data_length + 9` bytes, and verify CRC16 across that full frame. On failure discard only enough bytes to search for the next `0xA5`; never trust `cmd_id` before both CRCs pass.
 
-- [ ] **Step 3: Route production receive preprocessing through the parser**
+- [x] **Step 3: Route production receive preprocessing through the parser**
 
 Remove the unconditional-success/commented-CRC path in `SendReceive.cpp`. Keep serial I/O behavior unchanged and pass only validated complete frames to existing `RefereeControl` parsing. Add `ament_cmake_gtest` as a test-only dependency.
 
-- [ ] **Step 4: Verify parser and radar package**
+- [x] **Step 4: Verify parser and radar package**
 
 ```bash
 colcon build --packages-select sdr_receiver radar_referee --cmake-args -DBUILD_TESTING=ON

@@ -3,6 +3,7 @@
 #include <variant>
 #include "robot_referee/RefereeProtocol.hpp"
 #include "robot_referee/CRC.hpp"
+#include "robot_referee/FrameStreamParser.hpp"
 /*
 <================该文件用于===================>
 <---------------实现串口通信------------------>

@@ -17,12 +17,14 @@ find_package(OpenCV REQUIRED)
 find_package(Boost REQUIRED COMPONENTS system)
 find_package(vision_interface REQUIRED)
 find_package(sdr_receiver REQUIRED)
+find_package(ament_cmake_gtest REQUIRED)
 
 add_executable(radar_node
   src/node_main.cpp
   src/RefereeControl.cpp
   src/CRC.cpp
   src/SendReceive.cpp
+  src/FrameStreamParser.cpp
   src/log_sys.cpp
 )
 
@@ -49,6 +51,26 @@ install(TARGETS radar_node
 
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
+)
+
+# --- Tests ---
+ament_add_gtest(test_frame_stream_parser
+  test/test_frame_stream_parser.cpp
+  src/FrameStreamParser.cpp
+  src/CRC.cpp
+)
+
+target_include_directories(test_frame_stream_parser PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+ament_target_dependencies(test_frame_stream_parser
+  std_msgs
+  vision_interface
+)
+
+target_link_libraries(test_frame_stream_parser
+  ${OpenCV_LIBS}
 )
 
 ament_package()

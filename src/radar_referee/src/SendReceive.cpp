@@ -84,79 +84,33 @@ std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, size_t buffer
     
 
     bytesBatch.resize(bytesRead);
-    bufferSize = bytesRead;
 
-	std::vector<uint8_t>::iterator buffer_it = bytesBatch.begin();
-	std::vector<std::vector<uint8_t>> result;
-	
-
-    while (true)
-    {
-        buffer_it = std::find(buffer_it, bytesBatch.end(), 0xA5);
-        if (buffer_it == bytesBatch.end())
-		{
-			// RCLCPP_WARN(this->get_logger(), "SyncToFrameStart: To end");
-            return result;
-		}
-
-        size_t startOffset = std::distance(bytesBatch.begin(), buffer_it);
-		bufferSize -= startOffset;
-		// buffer_it += 1;
-        
-        if (bufferSize <= FRAME_HEADER_SIZE + CMD_ID_SIZE + FRAME_TAIL_SIZE)
-        {
-            // RCLCPP_WARN(this->get_logger(), "SyncToFrameStart: Not enough data");
-            return result;
-        }
-
-        std::vector<uint8_t> tempBuffer(buffer_it, bytesBatch.end());
-        uint16_t dataLength, cmd_ID;
-        if (framePreProcess(tempBuffer, dataLength, cmd_ID))
-        {
-            if (bufferSize >= FRAME_SIZE(dataLength))
-            {
-                std::vector<uint8_t> dataBuffer(buffer_it, buffer_it + FRAME_SIZE(dataLength));
-                
-				bufferSize -= FRAME_SIZE(dataLength);
-				buffer_it += FRAME_SIZE(dataLength);
-				result.push_back(dataBuffer);
-			}
-            else
-            {
-                // RCLCPP_WARN(this->get_logger(), "SyncToFrameStart: Not enough data");
-				return result;
-            }
-        }
-        else
-        {
-            std::cerr << "SyncToFrameStart: Failed to process frame header. ..." << std::endl;
-            return result;
-        }
-    }
-    return std::vector<std::vector<uint8_t>>();
+    // Route through FrameStreamParser for CRC-validated frame extraction
+    FrameStreamParser parser;
+    return parser.push(bytesBatch);
 }
 
 bool framePreProcess(std::vector<uint8_t>& buffer, uint16_t& data_length, uint16_t& cmd_id)
 {
-    // 小端格式
-    // 解析数据长度
+    // Verify CRC8 on the 5-byte header FIRST (before trusting data_length/cmd_id)
+    if (!Verify_CRC8_Check_Sum(
+            reinterpret_cast<unsigned char*>(buffer.data()),
+            static_cast<unsigned int>(FRAME_HEADER_SIZE)))
+    {
+        return false;
+    }
+
+    // Parse little-endian data_length
     data_length = (static_cast<uint16_t>(buffer[DATA_LENGTH_OFFSET + 1]) << 8) | static_cast<uint16_t>(buffer[DATA_LENGTH_OFFSET]);
 
-    // 解析命令ID
+    // Parse cmd_id
     cmd_id = (static_cast<uint16_t>(buffer[CMDID_OFFSET + 1]) << 8) | static_cast<uint16_t>(buffer[CMDID_OFFSET]);
 
-    //----------------------------------------------------------------------------------------------------//
-    // // 验证CRC校验
-    // if (Verify_CRC8_Check_Sum(buffer.data(), CRC8_OFFSET) &&
-    //     Verify_CRC16_Check_Sum(buffer.data(), data_length + FRAME_HEADER_SIZE + CMD_ID_SIZE))
-    // {
-    //     return true;
-    // }
-    // else
-    // {
-    //     return false;
-    // }
-    //----------------------------------------------------------------------------------------------------//
+    // Verify CRC16 on the complete frame (data_length + 9 bytes)
+    if (!Verify_CRC16_Check_Sum(buffer.data(), static_cast<uint32_t>(FRAME_SIZE(data_length))))
+    {
+        return false;
+    }
 
     return true;
 }
