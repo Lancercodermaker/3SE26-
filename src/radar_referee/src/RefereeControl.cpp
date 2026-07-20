@@ -61,25 +61,21 @@ void RefereeControl::wirelessKeyCallback(const sdr_receiver::msg::JamCode::Share
         RCLCPP_INFO(this->get_logger(), "ASCII Key: [%s]", key_str.c_str());
         _logger.INFO("ASCII Key: [" + key_str + "]");
 
-        radar_cmd.password_1 = msg->key[0];
-        radar_cmd.password_2 = msg->key[1];
-        radar_cmd.password_3 = msg->key[2];
-        radar_cmd.password_4 = msg->key[3];
-        radar_cmd.password_5 = msg->key[4];
-        radar_cmd.password_6 = msg->key[5];
-        _password_updated = true;
+        auto now = std::chrono::steady_clock::now();
+        auto result = _jamTx.begin(_jam_level, key_str, now);
 
-        RCLCPP_INFO(this->get_logger(), "Stored password: %02X %02X %02X %02X %02X %02X",
-                    radar_cmd.password_1, radar_cmd.password_2, radar_cmd.password_3,
-                    radar_cmd.password_4, radar_cmd.password_5, radar_cmd.password_6);
-        
-        _logger.INFO("Stored password: " + std::to_string(radar_cmd.password_1) + " " +
-                     std::to_string(radar_cmd.password_2) + " " +
-                     std::to_string(radar_cmd.password_3) + " " +
-                     std::to_string(radar_cmd.password_4) + " " +
-                     std::to_string(radar_cmd.password_5) + " " +
-                     std::to_string(radar_cmd.password_6));
-        _logger.INFO("_password_updated: "+std::to_string(_password_updated));
+        if (!result.has_value())
+        {
+            RCLCPP_WARN(this->get_logger(), "Key rejected by JamKeyTransaction: [%s]", key_str.c_str());
+            _logger.WARNING("Key rejected by JamKeyTransaction: [" + key_str + "]");
+        }
+        else
+        {
+            RCLCPP_INFO(this->get_logger(), "Key accepted - radar_cmd: %d, level: %d",
+                        result->radar_cmd, _jam_level);
+            _logger.INFO("Key accepted - radar_cmd: " + std::to_string(result->radar_cmd) +
+                         ", level: " + std::to_string(_jam_level));
+        }
 
         RCLCPP_INFO(this->get_logger(), "JamCode key mutable input: %d", msg->key_mutable);
         _logger.INFO("JamCode key mutable input: " + std::to_string(msg->key_mutable));
@@ -313,7 +309,6 @@ void RefereeControl::refereeInit()
     
     _isVulnerable = false;
     _vulMutex = false;
-    _jamMutex = false;
     _vulnerableOpp = 0;
     _vulTimes = 0;
     _game_progress = 0;
@@ -321,9 +316,7 @@ void RefereeControl::refereeInit()
     _markProgress = 0;
     _event = 0x00;
     _jam_level = 1;
-    _jam_time = 430;
     _key_mutable = true;
-    _password_updated = false;
     outpost_alive = true;
     _init_locked = false;
     std::cout << "refereeInit" << std::endl;
@@ -447,6 +440,7 @@ void RefereeControl::executeCommand()
                 _vulnerableOpp = radar_info_data.radar_info & 0x03;
                 _jam_level = (radar_info_data.radar_info >> 3) & 0x03;
                 _key_mutable = (radar_info_data.radar_info & 0x20) == 0x20;
+                _jamTx.on_radar_info(_jam_level, std::chrono::steady_clock::now());
                 publishRadarContext();
                 
                 _logger.INFO("vulopp: " + std::to_string(_vulnerableOpp));
@@ -738,55 +732,33 @@ void RefereeControl::sendVul()
 
 void RefereeControl::sendKey()
 {
-    robot_interaction_data_t robot_interaction_data{};
-    robot_interaction_data.data_cmd_id = 0x0121;
-    robot_interaction_data.receiver_id = 0x8080;
-
-    if (_game_progress == 4 && !_jamMutex)
+    auto pending = _jamTx.armed_output();
+    if (!pending.has_value())
     {
-        _logger.WARNING("key phase 1 start");
-        radar_cmd.password_cmd = 2;
-        robot_interaction_data.sender_id = _self_ID;
-        robot_interaction_data.user_data[0] = radar_cmd.radar_cmd;
-        robot_interaction_data.user_data[1] = radar_cmd.password_cmd;
-        _jamMutex = true;
-    }
-    //else if (_jam_time - _stage_remain_time > 10 && _password_updated)
-    else if (_password_updated)
-    {
-        _logger.WARNING("key phase 2 start");
-        radar_cmd.password_cmd = 3;
-        robot_interaction_data.sender_id = _self_ID;
-        robot_interaction_data.user_data[0] = radar_cmd.radar_cmd;
-        robot_interaction_data.user_data[1] = radar_cmd.password_cmd;
-        _jamMutex = false;
-        _jam_time = _stage_remain_time;
-
-        robot_interaction_data.user_data[2] = radar_cmd.password_1;
-        robot_interaction_data.user_data[3] = radar_cmd.password_2;
-        robot_interaction_data.user_data[4] = radar_cmd.password_3;
-        robot_interaction_data.user_data[5] = radar_cmd.password_4;
-        robot_interaction_data.user_data[6] = radar_cmd.password_5;
-        robot_interaction_data.user_data[7] = radar_cmd.password_6;
-        _password_updated = false;
-        _logger.WARNING("key has send");
-    }
-    else if (_jamMutex)
-    {
-        _logger.WARNING("already send key phase 1 but no response ,maybe wait 10s");
-        robot_interaction_data.sender_id = _self_ID;
-        robot_interaction_data.user_data[0] = radar_cmd.radar_cmd;
-        robot_interaction_data.user_data[1] = radar_cmd.password_cmd;
-    }
-    else
-    {
-        _logger.WARNING("key else else");
         return;
     }
 
+    robot_interaction_data_t robot_interaction_data{};
+    robot_interaction_data.data_cmd_id = 0x0121;
+    robot_interaction_data.receiver_id = 0x8080;
+    robot_interaction_data.sender_id = _self_ID;
+    robot_interaction_data.user_data[0] = pending->radar_cmd;
+    robot_interaction_data.user_data[1] = 2;  // type-2 key verification
+    robot_interaction_data.user_data[2] = pending->key_bytes[0];
+    robot_interaction_data.user_data[3] = pending->key_bytes[1];
+    robot_interaction_data.user_data[4] = pending->key_bytes[2];
+    robot_interaction_data.user_data[5] = pending->key_bytes[3];
+    robot_interaction_data.user_data[6] = pending->key_bytes[4];
+    robot_interaction_data.user_data[7] = pending->key_bytes[5];
+
+    _logger.WARNING("key send - radar_cmd: " + std::to_string(pending->radar_cmd));
+
     frame_t frame{};
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 8, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data, ROBOT_INTERACTION_DATA_SIZE + 8);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data,
+                                        ROBOT_INTERACTION_DATA_SIZE + 8);
+
+    _jamTx.on_serial_write();
 }
 
 void RefereeControl::sendRobotInfo()

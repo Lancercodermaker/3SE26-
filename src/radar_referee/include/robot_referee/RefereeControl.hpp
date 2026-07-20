@@ -11,6 +11,7 @@
 #include "rclcpp/rclcpp.hpp"
 
 #include "robot_referee/SendReceive.hpp"
+#include "robot_referee/JamKeyTransaction.hpp"
 #include "robot_referee/log_sys.h"
 #include "sdr_receiver/msg/radar_wireless_frame.hpp"
 #include "sdr_receiver/msg/jam_code.hpp"
@@ -132,18 +133,16 @@ private:
     bool _isVulnerable;                     // 对方现在是否处于易伤
     uint8_t _vulnerableOpp;                 // 易伤次数
     bool _vulMutex;                         // 易伤变量上锁
-    bool _jamMutex;                         // 加密变量上锁
+    JamKeyTransaction _jamTx;              // V1.3.1 type-2 key verification state machine
     int _vulTimes;                          // 已经发送易伤的次数
     int robot_ids[5] = {1, 2, 3, 4, 7};
     uint32_t _event;                                //解析波获得的增益事件
     uint8_t _jam_level;                      //己方加密等级（1-3）
     bool _key_mutable;                           //当前是否可以修改密钥
-    bool _password_updated;                      //密码是否已更新
     std::chrono::milliseconds _timeThreshold;    // 超时时间
     int _guessThreshold;                    // 超时预测次数
     uint8_t _game_progress;                 // 当前比赛阶段
     uint16_t _stage_remain_time;            // 当前阶段剩余时间
-    uint16_t _jam_time;                      // 加密时间
     uint8_t _radar_info_raw;                //0x020E接收的雷达信息原始数据
     radar_cmd_t radar_cmd;                  //雷达自主决策信息
     uint16_t remaining_gold;                // 剩余金币数

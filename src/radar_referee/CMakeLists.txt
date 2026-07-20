@@ -25,6 +25,7 @@ add_executable(radar_node
   src/CRC.cpp
   src/SendReceive.cpp
   src/FrameStreamParser.cpp
+  src/JamKeyTransaction.cpp
   src/log_sys.cpp
 )
 
@@ -71,6 +72,15 @@ ament_target_dependencies(test_frame_stream_parser
 
 target_link_libraries(test_frame_stream_parser
   ${OpenCV_LIBS}
+)
+
+ament_add_gtest(test_jam_key_transaction
+  test/test_jam_key_transaction.cpp
+  src/JamKeyTransaction.cpp
+)
+
+target_include_directories(test_jam_key_transaction PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
 ament_package()
