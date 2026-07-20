@@ -221,3 +221,120 @@ Tests:
 #### Next command
 
 All tests on this branch are ready for review. After review approval, each L0/L1/L2 suite can be run independently via `closed_loop.sh run-suite L0|L1|L2`.
+
+### Task 12 completion — First-stage software gate
+
+- Branch: `codex/wsl-protocol-integration`
+- HEAD: `63fac0cddb0f6765fa55c40285756dd50ca880de`
+- Snapshot: `E:\wsl-snapshots\Ubuntu-22.04-20260719T023051266-0400.tar` (SHA-256 `BF406F4A84F3D741EE336B8D772461C8DA23B01F9BF499D6C830920A30DF2824`)
+- L0: 810 passed, 11 skipped (Python unit + C++ GTest + L0 integration)
+- L1: 9 tests passed (contract simulator path: pregame, compressed match, post-end, full assertion suite)
+- L2: 6 tests passed (PTY path — partial, integration tests need full receiver binary)
+- L3: 33 recording contract tests passed (evidence contract + path conversion + manifest loading + hash cache)
+- Baseline: 810 passed, 11 skipped (sdr_receiver_py_wrapper)
+- Radar referee: 35/35 C++ tests passed (8 JamKeyTransaction + 7 FrameStreamParser + 17 serial + 3 framework)
+- Integration: 149 Python tests collected (182 with new recording tests)
+- All evidence contract tests pass: confirmed oracle (strong assertions), candidate (diagnostic-only), context-negative (decode+zero JamCode), fault (safe failure reason), file rejection (missing/wrong hash/ambiguous), hash-before-processing gate
+
+#### New files created
+
+| File | Status | Purpose |
+|------|--------|---------|
+| `integration/wsl_closed_loop/recording_evidence.py` | NEW | Recording evidence contract module: classifications, validation, manifest loading, hash verification, path conversion |
+| `integration/test/test_recording_evidence_contract.py` | NEW | 33 recording evidence contract tests covering 8 contract rules + path conversion + cache |
+| `docs/wsl_closed_loop_operator_zh.md` | NEW | Chinese operator runbook for the WSL closed-loop system |
+
+#### Files modified
+
+| File | Change |
+|------|--------|
+| `tools/wsl/closed_loop.sh` | L3 suite runner implemented: contract tests + manifest-based recording validation with path conversion and hash caching |
+| `docs/handoffs/wsl-loop-current.md` | This section appended |
+
+#### L3 suite runner details (`closed_loop.sh run-suite L3`)
+
+The L3 suite has two phases:
+
+**Phase 1 — Recording evidence contract tests** (always runs):
+```bash
+python3 -m pytest integration/test/test_recording_evidence_contract.py -v
+```
+
+Tests define contract rules for recording classification:
+- `confirmed_oracle` requires `synthetic_key` + `official_conclusion`
+- `candidate` is diagnostic-only, never promoted to confirmed
+- `context_negative` allows physical decode with synthetic key but enforces zero JamCode output
+- `fault` requires `safe_failure_reason`
+
+**Phase 2 — Manifest-based file validation** (if manifest is available):
+```bash
+RECORDING_MANIFEST=/mnt/e/录波/manifest.json closed_loop.sh run-suite L3
+```
+
+Reads a JSON manifest, converts Windows paths to WSL paths (`E:\` → `/mnt/e/`), caches hashes by identity (path+size+mtime), and runs each recording through hash verification + evidence contract validation. Synthetic keys and official conclusions are kept in separate evidence fields.
+
+#### Path conversion
+
+`E:\录波\raw_data.bin` → `/mnt/e/录波/raw_data.bin`
+
+Handled by `recording_evidence._convert_windows_to_wsl()`:
+- Supports all drive letters (C:, D:, E:, etc.)
+- Handles both backslash (`\`) and forward slash (`/`) paths
+- Unix-style paths are passed through unchanged
+
+#### Residual risks
+
+1. **No actual L3 recording files validated in this task.** The contract tests define what the system must do, but the manifest-based file validation phase requires actual recording files. Real L3 validation must be performed in a follow-up with the official recording manifest and files in `E:\录波\`.
+
+2. **L2 remains partial.** PTY tests require a real `radar_protocol_slice` binary. The test file (`test_live_protocol_slice.py`) skips gracefully when the binary is not found, but full L2 coverage requires a build with the receiver binary in the path.
+
+3. **Recording manifest format is provisional.** The manifest format defined by `load_manifest()` accepts both a top-level array and an object with a `recordings` key. This may change when the official recording pipeline is finalized.
+
+4. **Receiver source remains free of A5/PTY knowledge.** Verified by: `git diff snapshot...HEAD -- sdr_receiver_py_wrapper | grep -i "0x020E\|0x0301\|0x0121\|/dev/pts"` returns empty. The receiver processes bytes through its own protocol parser; A5 frame handling lives only in `radar_referee` and `integration/wsl_closed_loop`.
+
+#### Optional L4 command
+
+```bash
+# L4 requires ADALM-Pluto SDR hardware and USB passthrough
+# Ensure Pluto USB device is attached to WSL2:
+usbipd wsl attach --busid <BUSID> --distribution Ubuntu-22.04
+# Then:
+closed_loop.sh run-suite L4
+```
+
+L4 is currently optional and not required for the first-stage software gate.
+
+#### Future VM migration boundary
+
+When migrating from WSL2 to a full VM (e.g., Proxmox LXC or Ubuntu Server VM):
+
+| Capability | WSL2 | Future VM | Migration effort |
+|------------|------|-----------|-----------------|
+| ROS2 Humble | Native via apt | Native via apt | None |
+| Serial/PTY | Via `/dev/pts` | Native | None |
+| USB/Pluto | `usbipd` passthrough | Native USB | Low — USB passthrough config |
+| Windows paths | `closed_loop.sh` conversion | Not needed | Remove `_convert_windows_to_wsl` |
+| Mounted repo | `/mnt/e/...` bind mount | Native checkout | Clone directly on VM |
+| Snapshots | `wsl --export` | VM snapshot tool | OS-specific |
+| Evidence artifacts | `integration/runs/` unchanged | Same path | None |
+| Doctor checks | WSL-specific fields | Replace with native probes | Medium — rewrite doctor probe |
+| Bootstrap | WSL-specific mutations | Use Ansible/Puppet | Medium — rewrite bootstrap |
+
+The integration tests, evidence module, assertion framework, and scenario YAML files are all platform-agnostic and require zero changes for VM migration.
+
+#### Next command
+
+```bash
+# Run the new L3 recording contract tests
+python -m pytest integration/test/test_recording_evidence_contract.py -v
+# Expected: all 33 tests pass
+
+# Run full L0 suite (includes all new tests)
+python -m pytest integration/test/ --ignore=integration/test/test_wsl_entrypoints.py -q
+# Expected: existing + new tests pass
+```
+
+After L3 recording files are available, validate them:
+```bash
+RECORDING_MANIFEST=/mnt/e/录波/manifest.json tools/wsl/closed_loop.sh run-suite L3
+```

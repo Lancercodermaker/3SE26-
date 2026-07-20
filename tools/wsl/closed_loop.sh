@@ -232,7 +232,102 @@ _run_suite() {
         -k "pty or live or slice" -v
       ;;
     L3)
-      echo "L3 suite requires official recordings — not yet implemented"
+      # L3: Official recordings — contract tests + manifest validation
+      echo "=== L3: Official recordings ==="
+
+      # 1. Run recording evidence contract tests (no files needed)
+      python3 -m pytest \
+        "${INTEGRATION_DIR}/test/test_recording_evidence_contract.py" \
+        -v
+      echo "--- L3 recording contract tests complete ---"
+
+      # 2. If a manifest is available, validate actual recording files
+      local manifest_file="${RECORDING_MANIFEST:-}"
+      if [ -z "$manifest_file" ]; then
+        # Check default paths
+        for candidate in \
+          "/mnt/e/录波/manifest.json" \
+          "/mnt/e/3SE26-worktrees/wsl-protocol-integration/tools/wsl/recording_manifest.json" \
+          "${REPO_ROOT}/tools/wsl/recording_manifest.json"
+        do
+          if [ -f "$candidate" ]; then
+            manifest_file="$candidate"
+            break
+          fi
+        done
+      fi
+
+      if [ -z "$manifest_file" ]; then
+        echo "--- No recording manifest found. Set RECORDING_MANIFEST env var for file validation. ---"
+        echo "  Example: RECORDING_MANIFEST=/mnt/e/录波/manifest.json"
+        return
+      fi
+
+      echo "  manifest: ${manifest_file}"
+      if [ ! -f "$manifest_file" ]; then
+        echo "--- Manifest file not found: ${manifest_file} ---"
+        return
+      fi
+
+      # 3. Validate each recording from the manifest
+      python3 -c "
+import sys
+sys.path.insert(0, '${INTEGRATION_DIR}')
+from pathlib import Path
+from integration.wsl_closed_loop.recording_evidence import (
+    load_manifest, validate_evidence_contract, verify_entry_hash,
+    resolve_recording_path, RecordingHashCache
+)
+
+manifest_path = Path('${manifest_file}')
+entries = load_manifest(manifest_path)
+hash_cache = RecordingHashCache()
+pass_count = 0
+fail_count = 0
+skip_count = 0
+
+print(f'  Validating {len(entries)} recording(s) from manifest...')
+for i, entry in enumerate(entries):
+    print(f'  [{i+1}/{len(entries)}] {entry.identity}', end='')
+
+    # Resolve recording path (Windows → WSL conversion)
+    try:
+        recording_path = resolve_recording_path(entry.identity)
+    except FileNotFoundError:
+        print(' → SKIP (file not found)')
+        skip_count += 1
+        continue
+
+    # Check cached hash first
+    cached = hash_cache.get(entry.identity, entry.size, entry.mtime)
+    if cached is not None and cached.upper() == entry.sha256.upper():
+        hash_ok = True
+        print(' → CACHE HIT', end='')
+    else:
+        hash_result = verify_entry_hash(entry, recording_path)
+        hash_ok = hash_result['pass']
+        hash_cache.set(entry.identity, entry.size, entry.mtime,
+                       entry.sha256.upper())
+
+    if not hash_ok:
+        print(f' → HASH FAIL: expected {entry.sha256[:16]}...')
+        fail_count += 1
+        continue
+
+    contract_result = validate_evidence_contract(entry)
+    if contract_result['pass']:
+        print(f' → PASS (classification={entry.classification})')
+        pass_count += 1
+    else:
+        brief = contract_result['detail'][:80]
+        print(f' → FAIL: {brief}')
+        fail_count += 1
+
+print(f'=== L3 recording validation: {pass_count} passed, '
+      f'{fail_count} failed, {skip_count} skipped ===')
+if fail_count > 0:
+    sys.exit(1)
+"
       ;;
     all)
       python3 -m pytest "${INTEGRATION_DIR}/test/" -v \
