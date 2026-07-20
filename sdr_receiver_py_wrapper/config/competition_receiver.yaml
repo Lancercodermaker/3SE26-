@@ -12,6 +12,7 @@ sdr_receiver_py_wrapper_competition:
     max_jam_break_level: 3
     key_publish_min_interval_sec: 0.5
     key_retry_limit: -1
+    context_timeout_sec: 2.0
     profile_path: ""
     match_slot: bo3_game1
     front_end_id: front_end_A

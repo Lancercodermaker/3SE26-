@@ -42,11 +42,20 @@ class ContextArbiter:
         self.lock_team_after_start = lock_team_after_start
         self.own_team = None
         self.accepted_level = None
-        self.context_version = 0
+        self._context_version = 0
+        self._last_game_progress: int | None = None
         self._candidate_level = None
         self._candidate_count = 0
         self._candidate_since = None
         self._team_locked = False
+
+    @property
+    def context_version(self) -> int:
+        return self._context_version
+
+    @context_version.setter
+    def context_version(self, value: int) -> None:
+        self._context_version = value
 
     def _reject(self, reason):
         return Decision(
@@ -55,7 +64,7 @@ class ContextArbiter:
             reason=reason,
             level=self.accepted_level,
             target=None,
-            context_version=self.context_version,
+            context_version=self._context_version,
         )
 
     def observe(self, observation):
@@ -71,6 +80,11 @@ class ContextArbiter:
         self.own_team = observed_team
         if self.lock_team_after_start and observation.game_progress == 4:
             self._team_locked = True
+
+        # Detect game_progress transitions (phase changes)
+        if self._last_game_progress is not None and observation.game_progress != self._last_game_progress:
+            self._context_version += 1
+        self._last_game_progress = observation.game_progress
 
         if observation.game_progress != 4:
             return self._reject("prematch_observation")
@@ -93,14 +107,16 @@ class ContextArbiter:
 
         changed = self.accepted_level != observation.jam_level
         self.accepted_level = observation.jam_level
-        self.context_version += 1
+        # Only increment on actual level change, not on identical re-acceptance
+        if changed:
+            self._context_version += 1
         return Decision(
             accepted=True,
             target_changed=changed,
             reason="stable_level",
             level=self.accepted_level,
             target=f"L{self.accepted_level}",
-            context_version=self.context_version,
+            context_version=self._context_version,
         )
 
 

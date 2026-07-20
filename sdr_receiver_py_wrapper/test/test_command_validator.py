@@ -418,6 +418,7 @@ def make_real_controller_node(
         jam_level=level,
         key_mutable=True,
         referee_online=True,
+        game_progress=4,
     )
     node.latest_context = context
     node.controller.update_context(context)

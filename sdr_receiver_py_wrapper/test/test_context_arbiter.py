@@ -199,13 +199,17 @@ def test_decision_version_only_advances_for_accepted_context():
     diagnostic = arbiter.observe(obs(3, source="/match_info", t=0.5))
     assert getattr(diagnostic, "context_version", None) == 0
     accepted = arbiter.observe(obs(1, t=1.0))
+    assert accepted.accepted is True
+    assert accepted.target_changed is True
     assert getattr(accepted, "context_version", None) == 1
     invalid = arbiter.observe(obs(2, self_id=176, t=2.0))
+    assert invalid.accepted is False
     assert getattr(invalid, "context_version", None) == 1
+    # Same level accepted again without transition → version stays
     unchanged = arbiter.observe(obs(1, t=2.1))
     assert unchanged.accepted is True
     assert unchanged.target_changed is False
-    assert getattr(unchanged, "context_version", None) == 2
+    assert getattr(unchanged, "context_version", None) == 1
 
 
 def test_lock_team_after_start_is_a_constructor_option_and_blocks_flip():
@@ -479,3 +483,57 @@ def test_competition_config_enables_authority_stability_and_team_lock():
     assert "context_stable_count: 3" in source
     assert "context_stable_sec: 1.0" in source
     assert "lock_team_after_start: true" in source
+
+
+# ── Context version transition tests ──────────────────────────────────
+
+
+def test_context_version_increments_on_level_change():
+    """context_version increments when active_level (jam_level) changes."""
+    arbiter = ContextArbiter("/judge/radar_context", stable_count=1, stable_sec=0.0)
+    first = arbiter.observe(obs(1, progress=4, t=0.0))
+    assert first.accepted is True
+    assert first.context_version == 1
+
+    second = arbiter.observe(obs(2, progress=4, t=1.0))
+    assert second.accepted is True
+    assert second.target_changed is True
+    assert second.context_version == 2
+
+
+def test_context_version_increments_on_game_progress_transition():
+    """context_version increments when game_progress changes (phase transition)."""
+    arbiter = ContextArbiter("/judge/radar_context", stable_count=1, stable_sec=0.0)
+    # In-match observation
+    first = arbiter.observe(obs(1, progress=4, t=0.0))
+    assert first.accepted is True
+    assert first.context_version == 1
+
+    # Game progress changes (e.g., match end) — rejected but version changes
+    ended = arbiter.observe(obs(1, progress=5, t=1.0))
+    assert ended.accepted is False
+    assert ended.context_version != first.context_version
+
+
+def test_context_version_stable_on_same_state():
+    """context_version does NOT increment when same level is re-accepted."""
+    arbiter = ContextArbiter("/judge/radar_context", stable_count=1, stable_sec=0.0)
+    first = arbiter.observe(obs(1, progress=4, t=0.0))
+    assert first.accepted is True
+    assert first.context_version == 1
+
+    # Same level, same game_progress → no change
+    second = arbiter.observe(obs(1, progress=4, t=1.0))
+    assert second.accepted is True
+    assert second.target_changed is False
+    assert second.context_version == 1
+
+
+def test_context_version_is_exposed_as_property():
+    """context_version must be accessible as a property (not just attribute)."""
+    arbiter = ContextArbiter("/judge/radar_context", stable_count=1, stable_sec=0.0)
+    assert isinstance(arbiter.context_version, int)
+    assert arbiter.context_version == 0
+
+    arbiter.observe(obs(1, progress=4, t=0.0))
+    assert arbiter.context_version == 1

@@ -67,12 +67,16 @@ class CompetitionController:
         max_jam_break_level: int = 3,
         key_publish_min_interval_sec: float = 0.5,
         key_retry_limit: int = -1,
+        context_timeout_sec: float = 2.0,
+        _clock=None,
     ) -> None:
         if max_jam_break_level not in (1, 2, 3):
             raise ValueError("max_jam_break_level must be 1, 2, or 3")
         self.max_jam_break_level = int(max_jam_break_level)
         self.key_publish_min_interval_sec = float(key_publish_min_interval_sec)
         self.key_retry_limit = int(key_retry_limit)
+        self.context_timeout_sec = float(context_timeout_sec)
+        self._clock = _clock if _clock is not None else time.monotonic
         self.state = CompetitionState.WAIT_CONTEXT
         self.own_team: Optional[str] = None
         self.rx_team: Optional[str] = None
@@ -85,9 +89,11 @@ class CompetitionController:
         self.latest_context: Optional[RadarContext] = None
         self.published_keys: Dict[int, _PublishedKeyRecord] = {}
         self.last_warning = ""
+        self._last_context_update_time: float = 0.0
 
     def update_context(self, context: RadarContext) -> ControllerDecision:
         warnings: List[str] = []
+        self._last_context_update_time = self._clock()
         self.latest_context = context
 
         own_team, team_warning = self._own_team_from_context(context)
@@ -137,6 +143,9 @@ class CompetitionController:
             )
 
         self.active_level = level
+        # Clear decoder state on downward level transitions
+        if level < self.completed_level:
+            self._clear_decoder_state()
         if self._has_published_level(level) and level < self.max_jam_break_level:
             self.state = self._wait_state_for_next_level(level)
             target_update = self._set_desired_target(f"L{level}")
@@ -162,6 +171,26 @@ class CompetitionController:
             warnings=warnings,
         )
 
+    def _should_publish(self, now: float) -> tuple:
+        """Returns (should_publish: bool, rejection_reason: str)."""
+        context = self.latest_context
+        if context is None:
+            return False, "no_context"
+        if not context.referee_online:
+            return False, "referee_offline"
+        if context.game_progress != 4:
+            return False, f"not_in_match(game_progress={context.game_progress})"
+        if not context.key_mutable:
+            return False, "key_not_mutable"
+        if now - self._last_context_update_time > self.context_timeout_sec:
+            return False, "context_stale"
+        return True, "ok"
+
+    def _clear_decoder_state(self) -> None:
+        """Clear decoder-level state on level/phase transitions."""
+        self.published_keys.clear()
+        self.completed_level = 0
+
     def handle_jam_key(self, *, level: int, key: bytes) -> KeyDecision:
         warnings: List[str] = []
         if self.rx_team is None or self.latest_context is None:
@@ -169,6 +198,16 @@ class CompetitionController:
                 publish=False,
                 state=self.state,
                 reason="ignore key until valid judge context arrives",
+            )
+
+        now = self._clock()
+        should_pub, gate_reason = self._should_publish(now)
+        if not should_pub:
+            return KeyDecision(
+                publish=False,
+                state=self.state,
+                level=level,
+                reason=f"gate_rejected: {gate_reason}",
             )
 
         if level not in (1, 2, 3):
@@ -198,7 +237,6 @@ class CompetitionController:
                 reason="ignore malformed key length",
             )
 
-        now = time.monotonic()
         record = self.published_keys.get(level)
         if record is not None and record.key == key_tuple:
             age = now - record.last_publish_monotonic

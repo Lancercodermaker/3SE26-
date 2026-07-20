@@ -3395,6 +3395,8 @@ def test_common_controller_gate_rolls_back_before_publish_audit_failure(
             radar_info_raw=0,
             jam_level=1,
             key_mutable=True,
+            referee_online=True,
+            game_progress=4,
         )
     )
     node._controller_lock = threading.RLock()
@@ -3449,6 +3451,8 @@ def test_common_controller_rejects_target_before_mutation_reservation_or_audit(
             radar_info_raw=0,
             jam_level=1,
             key_mutable=True,
+            referee_online=True,
+            game_progress=4,
         )
     )
     node._controller_lock = threading.RLock()
@@ -3508,6 +3512,8 @@ def test_post_ros_commit_failure_quarantines_publication_without_rollback(
             radar_info_raw=0,
             jam_level=3,
             key_mutable=True,
+            referee_online=True,
+            game_progress=4,
         )
     )
     node._controller_lock = threading.RLock()
@@ -3655,3 +3661,124 @@ def test_main_shuts_rclpy_down_when_node_construction_fails(
         receiver_node_module.main()
 
     assert calls == ["init", "shutdown"]
+
+
+# ── Pipeline gate tests (end-to-end) ──────────────────────────────────
+
+
+def test_pipeline_zero_jamcode_pregame(receiver_node_module):
+    """End-to-end: pregame L3 context → controller gate rejects JamCode."""
+    node = object.__new__(receiver_node_module.SdrReceiverPyWrapperNode)
+    node.primary_decoder_id = "improved_v67"
+    node.command_validator = receiver_node_module.CommandValidator()
+    node.controller = receiver_node_module.CompetitionController(
+        key_publish_min_interval_sec=0.0,
+        context_timeout_sec=10.0,
+    )
+    # Set up pregame context (game_progress=0, referee_online but pregame)
+    node.controller.update_context(
+        receiver_node_module.RadarContext(
+            self_id=9,
+            self_color=2,
+            radar_info_raw=0x18,
+            jam_level=3,
+            key_mutable=True,
+            referee_online=True,
+            game_progress=0,
+        )
+    )
+    node._controller_lock = threading.RLock()
+    node._pending_rf_transition = None
+    node.publish_ros_outputs = True
+    node.publication_indeterminate = None
+    node.get_logger = lambda: SimpleNamespace(
+        debug=lambda _message: None,
+        warn=lambda _message: None,
+    )
+    node._retry_pending_rf_transition_locked = lambda: True
+    node._set_receiver_target_or_profile = lambda *_args, **_kwargs: None
+    published = []
+    node._publish_validated_jam_code = lambda *_args: published.append("ROS")
+    node._snapshot_jam_key_controller_state = lambda: {
+        "published_keys": dict(node.controller.published_keys),
+    }
+    node._restore_jam_key_controller_state = lambda snapshot: setattr(
+        node.controller, "published_keys", snapshot["published_keys"]
+    )
+
+    command = replace(
+        make_command("improved_v67", make_chunk(), make_context()),
+        target="JAM_L3_KEY",
+        evidence={"level": 3, "nested": {"raw": b"evidence"}},
+    )
+    result = receiver_node_module.NodeCommandOutput(node).publish(command)
+
+    assert result.accepted is False
+    assert "gate_rejected" in result.reason or "ignore" in result.reason.lower()
+    assert published == []
+
+
+def test_pipeline_jamcode_allowed_in_match_blocked_post_end(receiver_node_module):
+    """In-match L1 → JamCode allowed; post-end context → zero JamCode."""
+    node = object.__new__(receiver_node_module.SdrReceiverPyWrapperNode)
+    node.primary_decoder_id = "improved_v67"
+    node.command_validator = receiver_node_module.CommandValidator()
+    node.controller = receiver_node_module.CompetitionController(
+        key_publish_min_interval_sec=0.0,
+        context_timeout_sec=10.0,
+    )
+    # In-match L1 context (game_progress=4)
+    node.controller.update_context(
+        receiver_node_module.RadarContext(
+            self_id=9,
+            self_color=2,
+            radar_info_raw=0x08,
+            jam_level=1,
+            key_mutable=True,
+            referee_online=True,
+            game_progress=4,
+        )
+    )
+    node._controller_lock = threading.RLock()
+    node._pending_rf_transition = None
+    node.publish_ros_outputs = True
+    node.publication_indeterminate = None
+    node.get_logger = lambda: SimpleNamespace(
+        debug=lambda _message: None,
+        warn=lambda _message: None,
+    )
+    node._retry_pending_rf_transition_locked = lambda: True
+    node._set_receiver_target_or_profile = lambda *_args, **_kwargs: None
+    published = []
+    node._publish_validated_jam_code = lambda *_args: published.append("ROS")
+    node._snapshot_jam_key_controller_state = lambda: {
+        "published_keys": dict(node.controller.published_keys),
+    }
+    node._restore_jam_key_controller_state = lambda snapshot: setattr(
+        node.controller, "published_keys", snapshot["published_keys"]
+    )
+    output = receiver_node_module.NodeCommandOutput(node)
+
+    # In-match L1 → JamCode allowed
+    command = make_command("improved_v67", make_chunk(), make_context())
+    result = output.publish(command)
+    assert result.accepted is True
+    assert published == ["ROS"]
+
+    # Match ends (game_progress changes from 4)
+    node.controller.update_context(
+        receiver_node_module.RadarContext(
+            self_id=9,
+            self_color=2,
+            radar_info_raw=0x08,
+            jam_level=1,
+            key_mutable=True,
+            referee_online=True,
+            game_progress=5,
+        )
+    )
+    published.clear()
+
+    result2 = output.publish(command)
+    assert result2.accepted is False
+    assert published == []

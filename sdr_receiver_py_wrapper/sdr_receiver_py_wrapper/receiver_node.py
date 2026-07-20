@@ -1694,6 +1694,9 @@ class SdrReceiverPyWrapperNode(Node):
                 self.get_parameter("key_publish_min_interval_sec").value
             ),
             key_retry_limit=int(self.get_parameter("key_retry_limit").value),
+            context_timeout_sec=float(
+                self.get_parameter("context_timeout_sec").value
+            ),
         )
         self.primary_decoder_id = self.foundation_config.decoder_primary
         self.command_validator = CommandValidator()
@@ -1816,6 +1819,7 @@ class SdrReceiverPyWrapperNode(Node):
         self.declare_parameter("context_topic", "")
         self.declare_parameter("enable_fallback_topics", True)
         self.declare_parameter("fallback_self_id", 0)
+        self.declare_parameter("context_timeout_sec", 2.0)
         self.declare_parameter("max_jam_break_level", 3)
         self.declare_parameter("key_publish_min_interval_sec", 0.5)
         self.declare_parameter("key_retry_limit", -1)
