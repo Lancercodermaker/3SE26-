@@ -172,6 +172,8 @@ public:
     void sendRobotInfo();
     void sendEventInfo();
     void sendOutpostAlive();
+
+    friend class RefereeControlTest;
 };
 
 #endif // REFEREECONTRPOL_H

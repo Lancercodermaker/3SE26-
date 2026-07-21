@@ -154,4 +154,26 @@ target_link_libraries(test_serial_configuration
   Boost::system
 )
 
+ament_add_gtest(test_referee_control
+  test/test_referee_control.cpp
+  $<TARGET_OBJECTS:radar_protocol>
+)
+
+target_include_directories(test_referee_control PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${OpenCV_INCLUDE_DIRS}
+)
+
+ament_target_dependencies(test_referee_control
+  rclcpp
+  std_msgs
+  vision_interface
+  sdr_receiver
+)
+
+target_link_libraries(test_referee_control
+  ${OpenCV_LIBS}
+  Boost::system
+)
+
 ament_package()
