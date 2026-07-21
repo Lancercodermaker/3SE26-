@@ -17,7 +17,9 @@ find_package(OpenCV REQUIRED)
 find_package(Boost REQUIRED COMPONENTS system)
 find_package(vision_interface REQUIRED)
 find_package(sdr_receiver REQUIRED)
-find_package(ament_cmake_gtest REQUIRED)
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+endif()
 
 # --- Shared protocol object library ---
 # Both radar_node and radar_protocol_slice link the SAME production sources.
@@ -102,78 +104,80 @@ install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
 )
 
-# --- Tests ---
-ament_add_gtest(test_frame_stream_parser
-  test/test_frame_stream_parser.cpp
-  src/FrameStreamParser.cpp
-  src/CRC.cpp
-)
+if(BUILD_TESTING)
+  # --- Tests ---
+  ament_add_gtest(test_frame_stream_parser
+    test/test_frame_stream_parser.cpp
+    src/FrameStreamParser.cpp
+    src/CRC.cpp
+  )
 
-target_include_directories(test_frame_stream_parser PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
+  target_include_directories(test_frame_stream_parser PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+  )
 
-ament_target_dependencies(test_frame_stream_parser
-  std_msgs
-  vision_interface
-)
+  ament_target_dependencies(test_frame_stream_parser
+    std_msgs
+    vision_interface
+  )
 
-target_link_libraries(test_frame_stream_parser
-  ${OpenCV_LIBS}
-)
+  target_link_libraries(test_frame_stream_parser
+    ${OpenCV_LIBS}
+  )
 
-ament_add_gtest(test_jam_key_transaction
-  test/test_jam_key_transaction.cpp
-  src/JamKeyTransaction.cpp
-)
+  ament_add_gtest(test_jam_key_transaction
+    test/test_jam_key_transaction.cpp
+    src/JamKeyTransaction.cpp
+  )
 
-target_include_directories(test_jam_key_transaction PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
+  target_include_directories(test_jam_key_transaction PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+  )
 
-ament_add_gtest(test_serial_configuration
-  test/test_serial_configuration.cpp
-  src/SendReceive.cpp
-  src/CRC.cpp
-  src/FrameStreamParser.cpp
-)
+  ament_add_gtest(test_serial_configuration
+    test/test_serial_configuration.cpp
+    src/SendReceive.cpp
+    src/CRC.cpp
+    src/FrameStreamParser.cpp
+  )
 
-target_include_directories(test_serial_configuration PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
+  target_include_directories(test_serial_configuration PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+  )
 
-ament_target_dependencies(test_serial_configuration
-  rclcpp
-  std_msgs
-  vision_interface
-  sdr_receiver
-)
+  ament_target_dependencies(test_serial_configuration
+    rclcpp
+    std_msgs
+    vision_interface
+    sdr_receiver
+  )
 
-target_link_libraries(test_serial_configuration
-  ${OpenCV_LIBS}
-  Boost::system
-)
+  target_link_libraries(test_serial_configuration
+    ${OpenCV_LIBS}
+    Boost::system
+  )
 
-ament_add_gtest(test_referee_control
-  test/test_referee_control.cpp
-  $<TARGET_OBJECTS:radar_protocol>
-)
+  ament_add_gtest(test_referee_control
+    test/test_referee_control.cpp
+    $<TARGET_OBJECTS:radar_protocol>
+  )
 
-target_include_directories(test_referee_control PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-  ${OpenCV_INCLUDE_DIRS}
-)
+  target_include_directories(test_referee_control PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${OpenCV_INCLUDE_DIRS}
+  )
 
-ament_target_dependencies(test_referee_control
-  rclcpp
-  std_msgs
-  vision_interface
-  sdr_receiver
-)
+  ament_target_dependencies(test_referee_control
+    rclcpp
+    std_msgs
+    vision_interface
+    sdr_receiver
+  )
 
-target_link_libraries(test_referee_control
-  ${OpenCV_LIBS}
-  Boost::system
-)
+  target_link_libraries(test_referee_control
+    ${OpenCV_LIBS}
+    Boost::system
+  )
+endif()
 
 ament_package()
