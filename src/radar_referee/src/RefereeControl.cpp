@@ -172,7 +172,7 @@ void RefereeControl::processWirelessPosition(const sdr_receiver::msg::RadarWirel
         _robotList[robot_id]._time_l = current_time;
         _robotList[robot_id]._guessTimes = 0;
 
-        RCLCPP_INFO(this->get_logger(), "Opponent %d position: (%.1f, %.1f)", robot_id, x, y);
+        RCLCPP_INFO(this->get_logger(), "Opponent %d position: (%d, %d)", robot_id, x, y);
         _logger.INFO("Opponent " + std::to_string(robot_id) + " position: (" + 
                      std::to_string(x) + ", " + std::to_string(y) + ")");
     }
