@@ -273,7 +273,7 @@ RefereeControl::RefereeControl(bool protocol_only): Node("referee_control_node")
     std::ostringstream oss;
     oss << std::put_time(std::localtime(&now), "%Y-%m-%d_%H-%M-%S");
     std::string timeString = oss.str();
-    _logger.init(Logger::file, Logger::debug, ("./log_referee/result_" + timeString + ".log"));
+    _logger.init(Logger::terminal, Logger::debug, "");
     _radarContextPub = this->create_publisher<sdr_receiver::msg::RadarContext>(
         "/judge/radar_context", rclcpp::QoS(10).reliable());
     
