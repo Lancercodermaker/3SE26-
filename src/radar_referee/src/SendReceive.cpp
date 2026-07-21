@@ -127,6 +127,7 @@ std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& s
     return parser.push(bytesBatch);
 }
 
+[[deprecated("Use FrameStreamParser::push instead")]]
 bool framePreProcess(std::vector<uint8_t>& buffer, uint16_t& data_length, uint16_t& cmd_id)
 {
     if (buffer.size() < FRAME_HEADER_SIZE) return false;

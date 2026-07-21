@@ -6,10 +6,7 @@
 /*
 <=====================该文件用于======================>
 <----------------定义裁判系统通信格式------------------>
-*/
-
-extern std::vector<uint8_t> Referee_Receive_Buffer;
-extern size_t bufferSize;  // 预设读取的字节数
+ */
 
 /*--------------CmdID(2-Byte)----------------*/
 #define GAME_STATE_ID              0x0001          //(服务器->雷达) 比赛状态

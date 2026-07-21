@@ -1,5 +1,5 @@
-#ifndef REFEREECONTRPOL_H
-#define REFEREECONTRPOL_H
+#ifndef REFEREECONTROL_H
+#define REFEREECONTROL_H
 
 #include <chrono>
 #include <iostream>
@@ -175,4 +175,4 @@ public:
     friend class RefereeControlTest;
 };
 
-#endif // REFEREECONTRPOL_H
+#endif // REFEREECONTROL_H

@@ -85,7 +85,7 @@ std::vector<std::vector<uint8_t>> FrameStreamParser::push(const std::vector<uint
                 &buffer_[pos],
                 static_cast<uint32_t>(frame_size)))
         {
-            pos += 1;       // skip this 0xA5, resume scan from next byte
+            pos += 1;       // advance by one byte; resume sync scan from next byte
             continue;
         }
 

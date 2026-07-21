@@ -64,7 +64,13 @@ string currTime()
 {
     std::time_t now = std::time(nullptr);
     std::ostringstream oss;
-    oss << std::put_time(std::localtime(&now), "%T");
+    std::tm tm;
+#ifdef _WIN32
+    localtime_s(&tm, &now);
+#else
+    localtime_r(&now, &tm);
+#endif
+    oss << std::put_time(&tm, "%T");
     std::string timeString = oss.str();
 
     std::string utf8String = timeString;

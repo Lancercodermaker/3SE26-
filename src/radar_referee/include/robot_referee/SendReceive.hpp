@@ -110,6 +110,7 @@ std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& s
 * @param cmd_id 解析结果
 * @return 解析成功返回true
 */
+[[deprecated("Use FrameStreamParser::push instead")]]
 bool framePreProcess(std::vector<uint8_t>& buffer, uint16_t& data_length, uint16_t& cmd_id);
 
 

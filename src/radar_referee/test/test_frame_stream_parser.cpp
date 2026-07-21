@@ -180,3 +180,28 @@ TEST(FrameStreamParserTest, leading_noise_then_valid)
         EXPECT_EQ(result.at(0), valid_frame);
     }
 }
+
+// -----------------------------------------------------------------------------
+// 8. crc16_corrupted_with_0xA5_in_payload
+//     Frame has valid CRC8, invalid CRC16, and a 0xA5 byte inside the
+//     payload.  The parser must advance past the rejected frame byte-by-byte
+//     and NOT falsely re-sync at the payload 0xA5 — push returns empty.
+// -----------------------------------------------------------------------------
+TEST(FrameStreamParserTest, crc16_corrupted_with_0xA5_in_payload)
+{
+    FrameStreamParser parser;
+
+    // Build a valid frame with enough payload to hold a 0xA5
+    uint16_t data_length = 8;
+    uint16_t cmd_id = 0x0001;
+    auto frame = build_valid_frame(data_length, cmd_id);
+
+    // Plant a 0xA5 byte inside the payload — CRC8 on the header remains
+    // valid while CRC16 becomes invalid (stale checksum over old zeros).
+    frame[DATA_OFFSET] = 0xA5;
+
+    auto result = parser.push(frame);
+
+    // Parser must not extract a false frame triggered by the payload 0xA5
+    EXPECT_TRUE(result.empty());
+}

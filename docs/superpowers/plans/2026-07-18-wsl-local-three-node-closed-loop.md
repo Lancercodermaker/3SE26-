@@ -273,7 +273,7 @@ colcon test-result --verbose
 
 Expected: build succeeds; every radar test passes; corrupted/truncated/oversized frames are rejected; valid frames after noise are recovered.
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```bash
 git add src/radar_referee
@@ -292,7 +292,7 @@ Expected: one focused commit and clean status.
 - Modify: `src/radar_referee/include/robot_referee/RefereeControl.hpp`
 - Modify: `src/radar_referee/CMakeLists.txt`
 
-- [ ] **Step 1: Write failing pure state-machine tests**
+- [x] **Step 1: Write failing pure state-machine tests**
 
 Use an injected monotonic clock and register the new test target with `ament_add_gtest` before the first run. Assert exactly one emitted payload has outer command `0x0301`, data command `0x0121`, receiver `0x8080`, monotonic `radar_cmd`, `user_data[1] == 2`, and six alphanumeric ASCII key bytes. Reject empty, short, long, or non-alphanumeric keys; reject type `3`; suppress the same level/key for ten seconds; do not mark success on serial write; mark success only after a subsequent `0x020E` level rise.
 
@@ -305,15 +305,15 @@ EXPECT_TRUE(tx.on_radar_info(level2, t0 + 2s));
 
 Expected initial test result: FAIL because `JamKeyTransaction` does not exist.
 
-- [ ] **Step 2: Implement the pure transaction and replace the two-phase production logic**
+- [x] **Step 2: Implement the pure transaction and replace the two-phase production logic**
 
 Delete the zero-key phase and undefined `password_cmd=3` phase. `RefereeControl` must validate `JamCode.valid`, exact six-byte alphanumeric key, current level, and mutable state before requesting one type-2 transaction. Preserve the production sender/receiver IDs defined by V1.3.1.
 
-- [ ] **Step 3: Feed validated `0x020E` changes back to the transaction**
+- [x] **Step 3: Feed validated `0x020E` changes back to the transaction**
 
 Only a level increase following the pending request closes it as accepted. Timeout/rejection must remain observable in logs/state without retrying inside ten seconds. A match/level transition clears obsolete pending keys.
 
-- [ ] **Step 4: Run focused and package tests**
+- [x] **Step 4: Run focused and package tests**
 
 ```bash
 colcon build --packages-select sdr_receiver radar_referee --cmake-args -DBUILD_TESTING=ON
@@ -323,7 +323,7 @@ colcon test-result --verbose
 
 Expected: all tests PASS and no test or production source contains `password_cmd = 3` or an empty-key verification phase.
 
-- [ ] **Step 5: Commit Task 4**
+- [x] **Step 5: Commit Task 4**
 
 ```bash
 git add src/radar_referee
@@ -389,23 +389,23 @@ Expected: production default remains `/dev/ttyUSB0`, tests pass, and status is c
 - Create: `integration/test/test_scenario.py`
 - Create: `integration/test/test_a5_codec.py`
 
-- [ ] **Step 1: Write failing schema and byte-level codec tests**
+- [x] **Step 1: Write failing schema and byte-level codec tests**
 
 Test deterministic load/dump, unique event IDs, monotonic logical time, pregame L3 duration range 3-8 seconds (default 5), required L3→L1 reset marker, official-match `game_progress == 4`, L1/K1→L2/K2→L3/K3→end order, and exact CRC8/CRC16 round trips for the protocol fields used by the radar slice.
 
-- [ ] **Step 2: Implement an explicit scenario model**
+- [x] **Step 2: Implement an explicit scenario model**
 
 Each event must carry `id`, `at_ms`, `phase`, `game_progress`, `radar_level`, `key_mutable`, `referee_online`, optional deterministic `key`, expected context, and expected/forbidden key-send count. `phase` values are exactly `offline`, `pregame_self_check`, `pregame_ready`, `in_match`, and `ended`.
 
-- [ ] **Step 3: Implement only the needed official frame codec**
+- [x] **Step 3: Implement only the needed official frame codec**
 
 Encode/decode the game-state and `0x020E` inputs plus `0x0301/0x0121` key-verification output, reusing the protocol CRC algorithm. Fault builders must independently corrupt CRC8, CRC16, length, truncation, and prefix noise. The receiver package must never import this module.
 
-- [ ] **Step 4: Create the four lifecycle scenarios and one fault scenario**
+- [x] **Step 4: Create the four lifecycle scenarios and one fault scenario**
 
 The compressed match uses logical time but preserves ordering/deadlines; the real-time match lasts seven minutes; multi-match runs at least three complete match resets; fault scenario places a valid frame after every injected fault. Deterministic K1/K2/K3 are marked `synthetic_protocol_key`, never official oracle values.
 
-- [ ] **Step 5: Verify the schema and codec**
+- [x] **Step 5: Verify the schema and codec**
 
 ```bash
 python3 -m pytest integration/test/test_scenario.py integration/test/test_a5_codec.py -q
@@ -413,7 +413,7 @@ python3 -m pytest integration/test/test_scenario.py integration/test/test_a5_cod
 
 Expected: all tests PASS; scenario serialization is byte-for-byte stable; invalid timelines fail with an event-specific message.
 
-- [ ] **Step 6: Commit Task 6**
+- [x] **Step 6: Commit Task 6**
 
 ```bash
 git add integration
@@ -470,7 +470,7 @@ Expected: one focused commit and clean status.
 - Modify: `sdr_receiver_py_wrapper/test/test_context_arbiter.py`
 - Modify: `sdr_receiver_py_wrapper/test/test_receiver_pipeline.py`
 
-- [ ] **Step 1: Add failing receiver regression tests**
+- [x] **Step 1: Add failing receiver regression tests**
 
 Assert zero JamCode during offline, pregame L3 self-check, pregame L1, `key_mutable == false`, stale context, profile/level mismatch, and after match end. Assert L3→L1 clears decoder state, candidates, delayed results, duplicate windows, and previous context generation. Assert a delayed pregame-L3 result cannot publish after in-match L1 begins.
 
@@ -481,15 +481,15 @@ assert controller.handle_jam_key(delayed_pregame_result, now=clock.now()) is Non
 assert controller.handle_jam_key(fresh_l1_result, now=clock.now()) == expected
 ```
 
-- [ ] **Step 2: Implement one explicit publish predicate**
+- [x] **Step 2: Implement one explicit publish predicate**
 
 Publish only when `referee_online and game_progress == 4 and key_mutable and context_is_fresh and result.profile == active_level`. Add the ROS parameter `context_timeout_sec` with default `2.0`; use an injected monotonic clock in the controller and compare it with the last accepted-context receive time. Return a structured rejection reason for logging/tests rather than duplicating the predicate across the pipeline.
 
-- [ ] **Step 3: Add generation-based reset protection**
+- [x] **Step 3: Add generation-based reset protection**
 
 Every context transition that changes match phase, online state, or level increments the existing `context_version` and clears level-specific decoder/candidate/result state. `receiver_node.py` must preserve the originating `context_version` already carried through acquisition/decoding and reject a command when it differs from the active arbiter version.
 
-- [ ] **Step 4: Run receiver tests**
+- [x] **Step 4: Run receiver tests**
 
 ```bash
 python3 -m pytest \
@@ -500,7 +500,7 @@ python3 -m pytest \
 
 Expected: all tests PASS and pregame self-check produces zero publishable JamCode.
 
-- [ ] **Step 5: Commit Task 8**
+- [x] **Step 5: Commit Task 8**
 
 ```bash
 git add sdr_receiver_py_wrapper
