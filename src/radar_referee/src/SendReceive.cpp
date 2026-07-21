@@ -128,6 +128,8 @@ std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& s
 
 bool framePreProcess(std::vector<uint8_t>& buffer, uint16_t& data_length, uint16_t& cmd_id)
 {
+    if (buffer.size() < FRAME_HEADER_SIZE) return false;
+
     // Verify CRC8 on the 5-byte header FIRST (before trusting data_length/cmd_id)
     if (!Verify_CRC8_Check_Sum(
             reinterpret_cast<unsigned char*>(buffer.data()),
