@@ -367,3 +367,59 @@ class RefereeScenarioDriver:
         (``"accept"`` or ``"reject"``) plus contextual fields.
         """
         return self.decision_trace
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Standalone entry point — runnable as a subprocess by the Orchestrator
+# ═══════════════════════════════════════════════════════════════════════════════
+
+if __name__ == "__main__":
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        description="PTY referee scenario driver (standalone subprocess)"
+    )
+    parser.add_argument(
+        "--scenario", required=True,
+        help="Path to scenario YAML file"
+    )
+    parser.add_argument(
+        "--pty-device", required=True,
+        help="Path to PTY slave device (e.g., /dev/pts/N)"
+    )
+    parser.add_argument(
+        "--ros-domain-id", type=int, default=42,
+        help="ROS domain ID"
+    )
+    args = parser.parse_args()
+
+    import os
+    os.environ["ROS_DOMAIN_ID"] = str(args.ros_domain_id)
+
+    from pathlib import Path
+    from integration.wsl_closed_loop.scenario import Scenario
+    from integration.wsl_closed_loop.pty_transport import PtyTransport
+
+    scenario_path = Path(args.scenario)
+    if not scenario_path.exists():
+        print(f"ERROR: Scenario file not found: {scenario_path}", file=sys.stderr)
+        sys.exit(1)
+
+    scenario = Scenario.load(scenario_path)
+    pty = PtyTransport(pty_device=args.pty_device)
+    driver = RefereeScenarioDriver(scenario, pty)
+
+    print(f"RefereeScenarioDriver starting — scenario: {scenario_path.name}")
+    success = driver.run()
+
+    if success:
+        # Dump decision trace to stdout for evidence collection
+        import json
+        trace = driver.get_decision_trace()
+        print(json.dumps(trace, indent=2))
+        print("RefereeScenarioDriver completed successfully")
+        sys.exit(0)
+    else:
+        print("RefereeScenarioDriver failed", file=sys.stderr)
+        sys.exit(1)
