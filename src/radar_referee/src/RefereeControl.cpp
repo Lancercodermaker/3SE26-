@@ -323,7 +323,7 @@ void RefereeControl::refereeInit()
     // _matchInfo_Sub = this->create_subscription<vision_interface::msg::MatchInfo>("/match_info",10,
     //     std::bind(&RefereeControl::matchInfoCallback, this, std::placeholders::_1));
 
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 5; i++)
     {
         Robot2Time robot(robot_ids[i]);
         _robotList[robot_ids[i]] = robot;
