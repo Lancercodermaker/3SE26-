@@ -5,6 +5,7 @@
 #include <chrono>
 #include <thread>
 #include <stdexcept>
+#include <cassert>
 #include "robot_referee/RefereeProtocol.hpp"
 #include "robot_referee/CRC.hpp"
 #include "robot_referee/FrameStreamParser.hpp"
@@ -41,6 +42,7 @@ void sendFrame(SerialPort &sp, frame_t& frame, T* data, uint16_t dataLength)
     size_t frameSize = FRAME_SIZE(dataLength);
     std::vector<uint8_t> frame_converse(frameSize);
 
+    assert(dataLength <= DATA_SIZE);
     memset(frame.data, 0, DATA_SIZE);
     frame.frame_header.seq = frame_Seq;
     frame_Seq++;

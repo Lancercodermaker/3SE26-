@@ -32,7 +32,8 @@ extern size_t bufferSize;  // 预设读取的字节数
 /*------------------(end)--------------------*/
 
 /*--------------DataSize(Byte)----------------*/
-#define DATA_SIZE                       (40)
+#define PROTOCOL_MAX_DATA_LENGTH         (128)
+#define DATA_SIZE                       (PROTOCOL_MAX_DATA_LENGTH)
 #define FRAME_HEADER_SIZE               (5)
 #define CMD_ID_SIZE                     (2)
 #define FRAME_TAIL_SIZE                 (2)
