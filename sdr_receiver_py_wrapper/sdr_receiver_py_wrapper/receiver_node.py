@@ -43,6 +43,14 @@ from . import rf_safety
 from .structured_recorder import StructuredRecorder, _json_snapshot
 from .v67_decoder import V67Decoder
 
+#
+# FALLBACK TOPICS NOTE:
+# The /match_info and /judge/radar_info subscriptions are fallback topics
+# intended ONLY for non-referee deployments (testing/development).
+# In production referee deployments, these topics are provided by the
+# radar_referee node and the fallback subscriptions should be disabled.
+# These subscriptions are only active when enable_fallback_topics=True.
+#
 
 DEFAULT_ORIGINAL_SCRIPT = "auto"
 PRIMARY_DECODER_ID = "improved_v67"
