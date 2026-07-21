@@ -26,14 +26,14 @@ struct Robot2Time
     std::chrono::steady_clock::time_point _time_l;
     std::chrono::steady_clock::time_point _time_w;
     std::chrono::steady_clock::time_point _time_m;
-    uint8_t _robotId;
+    uint8_t _robotId = 0;
     cv::Point2f _location;
-    bool _markProgress;
-    bool _warning;
-    int _guessTimes;
-    int _locationIndex;
-    uint16_t _hp;
-    uint16_t _remaining_bullets;
+    bool _markProgress = false;
+    bool _warning = false;
+    int _guessTimes = 0;
+    int _locationIndex = 0;
+    uint16_t _hp = 0;
+    uint16_t _remaining_bullets = 0;
 
     Robot2Time(uint8_t robotId)
     {
@@ -48,7 +48,6 @@ struct Robot2Time
         _remaining_bullets = 0;
     }
 
-    Robot2Time() = default;
 };
 
 typedef enum
