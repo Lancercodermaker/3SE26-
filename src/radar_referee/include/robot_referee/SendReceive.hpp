@@ -1,5 +1,6 @@
+#pragma once
+
 #include <boost/asio.hpp>
-#include "rclcpp/rclcpp.hpp"
 #include <variant>
 #include <string>
 #include <chrono>
@@ -8,9 +9,10 @@
 #include <mutex>
 #include <atomic>
 #include <cassert>
+#include <cstring>
 #include "robot_referee/RefereeProtocol.hpp"
 #include "robot_referee/CRC.hpp"
-#include "robot_referee/FrameStreamParser.hpp"
+
 /*
 <================该文件用于===================>
 <---------------实现串口通信------------------>
@@ -53,7 +55,7 @@ void sendFrame(SerialPort &sp, frame_t& frame, T* data, uint16_t dataLength, std
     memcpy(frame_converse.data(), &frame, frameSize);
 
     Append_CRC8_Check_Sum(frame_converse.data(), CRC8_OFFSET + 1);
-    Append_CRC16_Check_Sum(frame_converse.data(), frameSize);
+    Append_CRC16_Check_Sum(frame_converse.data(), static_cast<uint32_t>(frameSize));
     boost::asio::write(sp, boost::asio::buffer(frame_converse.data(), frameSize));
 
     return;

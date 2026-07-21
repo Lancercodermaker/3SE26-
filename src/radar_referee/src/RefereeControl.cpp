@@ -7,7 +7,7 @@
 #include <ctime>
 #include <locale>
 #include <codecvt>
-#include <future>
+
 #include <type_traits>
 #include <variant>
 
@@ -18,7 +18,7 @@ void RefereeControl::robotLocationCallback(const vision_interface::msg::Radar2Se
 
     for (int i = 0; i < 5; i++)
     {
-        uint8_t robot_id = ids[i];
+        auto robot_id = static_cast<uint8_t>(ids[i]);
            // cout<<"robot----------------- "<<robot_id<<" location: "<<msg->radar_enemy_x[i]<<" "<<msg->radar_enemy_y[i]<<endl;
         if (msg->radar_enemy_x[i] != 0.0f || msg->radar_enemy_y[i] != 0.0f)
         {

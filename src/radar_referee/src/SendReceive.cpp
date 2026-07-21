@@ -1,5 +1,6 @@
 #include "robot_referee/SendReceive.hpp"
 #include <mutex>
+#include "robot_referee/FrameStreamParser.hpp"
 
 
 void frameInit(frame_t &frame,uint16_t dataLength, uint16_t cmd_ID)
