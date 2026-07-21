@@ -6,6 +6,7 @@
 #include <map>
 #include <vector>
 #include <string>
+#include <mutex>
 
 #include <opencv2/opencv.hpp>
 #include "rclcpp/rclcpp.hpp"
@@ -72,6 +73,7 @@ private:
     std::vector<std::vector<uint8_t>> _frameBuffer;
     boost::asio::io_context _io;
     SerialPort _sp;
+    mutable std::mutex _sp_mutex;
 
     std::vector<std::string> _warningPosition =
     {"飞坡", "环高", "打符", "吊射"};

@@ -391,7 +391,7 @@ void RefereeControl::mapPolygonInit()
 bool RefereeControl::getCommand()
 {
     this->_frameBuffer.clear();
-    this->_frameBuffer = syncToFrameStart(this->_sp);
+    this->_frameBuffer = syncToFrameStart(this->_sp, this->_sp_mutex);
     return !this->_frameBuffer.empty();
 }
 
@@ -624,7 +624,7 @@ for(int index = 1; index <= 7; index++)
     }
 
     frameInit(frame, MAP_ROBOT_DATA_SIZE, MAP_ROBOT_DATA_ID);
-    sendFrame<map_robot_data_t>(this->_sp, frame, &map_robot_data, MAP_ROBOT_DATA_SIZE);
+    sendFrame<map_robot_data_t>(this->_sp, frame, &map_robot_data, MAP_ROBOT_DATA_SIZE, this->_sp_mutex);
 }
 
 void RefereeControl::sendWarnning()
@@ -703,7 +703,7 @@ void RefereeControl::utfProcess(std::string utf8String)
         custom_info.user_data[i] = buffer[i];
     }
 
-    sendFrame<custom_info_t>(this->_sp, frame, &custom_info, CUSTOM_INFO_SIZE);
+    sendFrame<custom_info_t>(this->_sp, frame, &custom_info, CUSTOM_INFO_SIZE, this->_sp_mutex);
     std::this_thread::sleep_for(std::chrono::milliseconds(334));
 }
 
@@ -768,7 +768,7 @@ void RefereeControl::sendVul()
     _logger.WARNING("vul has send");
     frame_t frame{};
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 1, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data, ROBOT_INTERACTION_DATA_SIZE + 1);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data, ROBOT_INTERACTION_DATA_SIZE + 1, this->_sp_mutex);
 }
 
 
@@ -799,7 +799,7 @@ void RefereeControl::sendKey()
     frame_t frame{};
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 8, ROBOT_INTERACTION_DATA_ID);
     sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data,
-                                        ROBOT_INTERACTION_DATA_SIZE + 8);
+                                        ROBOT_INTERACTION_DATA_SIZE + 8, this->_sp_mutex);
 
     _jamTx.on_serial_write();
 }
@@ -847,16 +847,16 @@ void RefereeControl::sendRobotInfo()
     
     frame_t frame{};
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 40, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2sentry, ROBOT_INTERACTION_DATA_SIZE + 40);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2sentry, ROBOT_INTERACTION_DATA_SIZE + 40, this->_sp_mutex);
     
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 40, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2infantry3, ROBOT_INTERACTION_DATA_SIZE + 40);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2infantry3, ROBOT_INTERACTION_DATA_SIZE + 40, this->_sp_mutex);
     
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 40, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2infantry4, ROBOT_INTERACTION_DATA_SIZE + 40);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2infantry4, ROBOT_INTERACTION_DATA_SIZE + 40, this->_sp_mutex);
     
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 40, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2flyer, ROBOT_INTERACTION_DATA_SIZE + 40);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &robot_interaction_data2flyer, ROBOT_INTERACTION_DATA_SIZE + 40, this->_sp_mutex);
 
     _logger.INFO("robot_info sent to sentry: " + std::to_string(_self_ID - 2));
     //RCLCPP_INFO(this->get_logger(), "Robot info sent to sentry: %d", _self_ID - 2);
@@ -889,16 +889,16 @@ void RefereeControl::sendEventInfo()
     
     frame_t frame{};
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 6, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2sentry, ROBOT_INTERACTION_DATA_SIZE + 6);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2sentry, ROBOT_INTERACTION_DATA_SIZE + 6, this->_sp_mutex);
     
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 6, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2infantry3, ROBOT_INTERACTION_DATA_SIZE + 6);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2infantry3, ROBOT_INTERACTION_DATA_SIZE + 6, this->_sp_mutex);
     
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 6, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2infantry4, ROBOT_INTERACTION_DATA_SIZE + 6);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2infantry4, ROBOT_INTERACTION_DATA_SIZE + 6, this->_sp_mutex);
     
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 6, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2flyer, ROBOT_INTERACTION_DATA_SIZE + 6);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &event_info2flyer, ROBOT_INTERACTION_DATA_SIZE + 6, this->_sp_mutex);
 
     _logger.INFO("event info sent to shaobing");
     //RCLCPP_INFO(this->get_logger(), "Event info sent to shaobing");
@@ -914,7 +914,7 @@ void RefereeControl::sendOutpostAlive()
 
     frame_t frame{};
     frameInit(frame, ROBOT_INTERACTION_DATA_SIZE + 1, ROBOT_INTERACTION_DATA_ID);
-    sendFrame<robot_interaction_data_t>(this->_sp, frame, &outpost_info, ROBOT_INTERACTION_DATA_SIZE + 1);
+    sendFrame<robot_interaction_data_t>(this->_sp, frame, &outpost_info, ROBOT_INTERACTION_DATA_SIZE + 1, this->_sp_mutex);
 
     _logger.INFO("outpost alive status sent to sentry: " + std::to_string(outpost_alive));
     //RCLCPP_INFO(this->get_logger(), "Outpost alive status sent to sentry: %d", outpost_alive);

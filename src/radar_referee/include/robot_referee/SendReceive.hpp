@@ -5,6 +5,7 @@
 #include <chrono>
 #include <thread>
 #include <stdexcept>
+#include <mutex>
 #include <cassert>
 #include "robot_referee/RefereeProtocol.hpp"
 #include "robot_referee/CRC.hpp"
@@ -35,8 +36,9 @@ void frameInit(frame_t& frame, uint16_t dataLength, uint16_t cmd_ID);
  * @param dataLength 数据字节长度
  */
 template<typename T>
-void sendFrame(SerialPort &sp, frame_t& frame, T* data, uint16_t dataLength)
+void sendFrame(SerialPort &sp, frame_t& frame, T* data, uint16_t dataLength, std::mutex& sp_mutex)
 { 
+    std::lock_guard<std::mutex> lock(sp_mutex);
     static uint8_t frame_Seq = 0;
     // RCLCPP_ERROR(this->get_logger(),"send");
     size_t frameSize = FRAME_SIZE(dataLength);
@@ -95,7 +97,7 @@ bool setupSerialPortWithRetry(SerialPort &sp, const std::string& port,
 * @param timeout_ms 超时时间，以毫秒为单位，默认值为100毫秒
 * @return std::vector<std::vector<uint8_t>>(buffer, buffer ……)
 */
-std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, size_t bufferSize=128, int timeout_ms = 100);
+std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& sp_mutex, size_t bufferSize=128, int timeout_ms = 100);
 
 /**
 * @brief 辅助函数，解析产生 cmd_id 和 dataLength

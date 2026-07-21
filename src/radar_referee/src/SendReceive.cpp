@@ -1,4 +1,5 @@
 #include "robot_referee/SendReceive.hpp"
+#include <mutex>
 
 
 void frameInit(frame_t &frame,uint16_t dataLength, uint16_t cmd_ID)
@@ -80,8 +81,9 @@ bool setupSerialPortWithRetry(SerialPort &sp, const std::string& port,
 }
 
 
-std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, size_t bufferSize, int timeout_ms)
+std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& sp_mutex, size_t bufferSize, int timeout_ms)
 {
+    std::lock_guard<std::mutex> lock(sp_mutex);
     auto start = std::chrono::steady_clock::now();
 	
     std::vector<uint8_t> bytesBatch(bufferSize);
