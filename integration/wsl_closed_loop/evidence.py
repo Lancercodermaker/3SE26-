@@ -107,33 +107,44 @@ class EvidenceBundle:
         self._context_trace: List[Dict[str, Any]] = []
         self._jam_code_trace: List[Dict[str, Any]] = []
         self._assertion_results: List[Dict[str, Any]] = []
+        self._finalized = False
 
     # ── Collection methods ─────────────────────────────────────────────
 
     def write_run_metadata(self, metadata: Dict[str, Any]) -> None:
         """Write run.json metadata."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         _write_json(self.run_dir / "run.json", metadata)
 
     def collect_scenario(self, scenario_path: Path) -> None:
         """Copy the scenario YAML into the evidence directory."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         dest = self.run_dir / "scenario.yaml"
         dest.write_bytes(scenario_path.read_bytes())
 
     def collect_doctor(self, doctor_path: Path) -> None:
         """Copy the doctor.json into the evidence directory."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         dest = self.run_dir / "doctor.json"
         dest.write_bytes(doctor_path.read_bytes())
 
     def collect_processes(self, summary: Dict[str, Any]) -> None:
         """Write processes.json from the orchestrator summary."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         _write_json(self.run_dir / "processes.json", summary)
 
     def collect_ros_topics(self, topics: Dict[str, Any]) -> None:
         """Write ros_topics.json with topic records."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         _write_json(self.run_dir / "ros_topics.json", topics)
 
@@ -141,6 +152,8 @@ class EvidenceBundle:
         self, rx_bytes: bytes, tx_bytes: bytes
     ) -> None:
         """Write serial_rx.bin and serial_tx.bin."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         (self.run_dir / "serial_rx.bin").write_bytes(rx_bytes)
         (self.run_dir / "serial_tx.bin").write_bytes(tx_bytes)
@@ -149,6 +162,8 @@ class EvidenceBundle:
         self, trace: List[Dict[str, Any]]
     ) -> None:
         """Write radar_context.jsonl from context trace dicts."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self._context_trace = trace
         with (self.run_dir / "radar_context.jsonl").open("w", encoding="utf-8") as f:
@@ -159,6 +174,8 @@ class EvidenceBundle:
         self, trace: List[Dict[str, Any]]
     ) -> None:
         """Write jam_code.jsonl from jam code trace dicts."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self._jam_code_trace = trace
         with (self.run_dir / "jam_code.jsonl").open("w", encoding="utf-8") as f:
@@ -172,6 +189,8 @@ class EvidenceBundle:
         expected_levels: List[int] | None = None,
     ) -> List[Dict[str, Any]]:
         """Run all assertions and save assertions.json."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self._assertion_results = run_all_assertions(
             context_trace,
@@ -187,6 +206,8 @@ class EvidenceBundle:
 
     def collect_from_pty(self, pty_transport: Any) -> None:
         """Collect serial evidence from a PtyTransport instance."""
+        if self._finalized:
+            raise RuntimeError(f"Cannot modify evidence after finalize(): {self.run_dir}")
         self.run_dir.mkdir(parents=True, exist_ok=True)
         (self.run_dir / "serial_rx.bin").write_bytes(
             bytes(pty_transport.rx_buffer)
@@ -253,6 +274,7 @@ class EvidenceBundle:
             "artifacts": manifest,
             "timestamp": time.time(),
         })
+        self._finalized = True
         return True
 
     def _compute_hash(self, path: Path) -> str:
