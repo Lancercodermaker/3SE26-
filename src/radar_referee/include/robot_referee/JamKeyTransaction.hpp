@@ -62,6 +62,9 @@ public:
     /// Reset all state back to idle.
     void reset();
 
+    /// Returns true if the transaction has been pending longer than the deadline.
+    bool has_expired(std::chrono::steady_clock::time_point deadline) const;
+
 private:
     static constexpr std::chrono::seconds COOLDOWN{10};
 
@@ -71,6 +74,7 @@ private:
     uint8_t   pending_level_{0};
     std::string pending_key_;
     std::chrono::steady_clock::time_point pending_time_{};
+    std::chrono::steady_clock::time_point pending_since_{};
     JamKeyOutput pending_output_{};
 
     bool      sent_{false};

@@ -33,6 +33,7 @@ std::optional<JamKeyOutput> JamKeyTransaction::begin(
     pending_level_ = level;
     pending_key_   = key;
     pending_time_  = now;
+    pending_since_ = now;
     sent_          = false;
     accepted_      = false;
 
@@ -98,9 +99,15 @@ void JamKeyTransaction::reset()
     pending_level_ = 0;
     pending_key_.clear();
     pending_time_ = {};
+    pending_since_ = {};
     sent_     = false;
     accepted_ = false;
     // NOTE: radar_cmd_ and cooldown fields are intentionally NOT reset —
     //       radar_cmd_ is a session-wide monotonic counter and the cooldown
     //       should survive a transaction reset.
+}
+
+bool JamKeyTransaction::has_expired(std::chrono::steady_clock::time_point deadline) const
+{
+    return has_pending_ && pending_since_ > deadline;
 }

@@ -219,6 +219,10 @@ def decode_game_state(frame: bytes) -> Dict[str, Any]:
         raise ValueError(f"Game state frame too short: {len(frame)} bytes")
 
     data_length, seq, crc8_ok = _parse_frame_header(frame)
+    if data_length > 128:
+        raise ValueError(f"data_length {data_length} exceeds protocol maximum 128")
+
+    crc16_ok = crc16_verify(frame)
 
     cmd_id = struct.unpack("<H", frame[5:7])[0]
     if cmd_id != GAME_STATE_CMD_ID:
@@ -234,8 +238,6 @@ def decode_game_state(frame: bytes) -> Dict[str, Any]:
     game_progress = (flags >> 4) & 0x0F
     stage_remain_time = struct.unpack("<H", payload[1:3])[0]
     sync_timestamp = struct.unpack("<Q", payload[3:11])[0]
-
-    crc16_ok = crc16_verify(frame)
 
     return {
         "game_type": game_type,
@@ -290,6 +292,10 @@ def decode_radar_info_0x020e(frame: bytes) -> Dict[str, Any]:
         raise ValueError(f"Radar info frame too short: {len(frame)} bytes")
 
     data_length, seq, crc8_ok = _parse_frame_header(frame)
+    if data_length > 128:
+        raise ValueError(f"data_length {data_length} exceeds protocol maximum 128")
+
+    crc16_ok = crc16_verify(frame)
 
     cmd_id = struct.unpack("<H", frame[5:7])[0]
     if cmd_id != RADAR_INFO_CMD_ID:
@@ -298,8 +304,6 @@ def decode_radar_info_0x020e(frame: bytes) -> Dict[str, Any]:
     radar_info_raw = frame[7]
     radar_level = (radar_info_raw >> 3) & 0x03
     key_mutable = bool((radar_info_raw >> 5) & 0x01)
-
-    crc16_ok = crc16_verify(frame)
 
     return {
         "radar_level": radar_level,
@@ -370,6 +374,10 @@ def decode_0x0301(frame: bytes) -> Dict[str, Any]:
         raise ValueError(f"0x0301 frame too short: {len(frame)} bytes")
 
     data_length, seq, crc8_ok = _parse_frame_header(frame)
+    if data_length > 128:
+        raise ValueError(f"data_length {data_length} exceeds protocol maximum 128")
+
+    crc16_ok = crc16_verify(frame)
 
     cmd_id = struct.unpack("<H", frame[5:7])[0]
     if cmd_id != ROBOT_INTERACTION_CMD_ID:
@@ -388,8 +396,6 @@ def decode_0x0301(frame: bytes) -> Dict[str, Any]:
     radar_cmd = user_data[0] if len(user_data) > 0 else 0
     password_type = user_data[1] if len(user_data) > 1 else 0
     key = bytes(user_data[2:8]) if len(user_data) >= 8 else b""
-
-    crc16_ok = crc16_verify(frame)
 
     return {
         "cmd_id": cmd_id,
