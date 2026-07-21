@@ -108,21 +108,11 @@ if(BUILD_TESTING)
   # --- Tests ---
   ament_add_gtest(test_frame_stream_parser
     test/test_frame_stream_parser.cpp
-    src/FrameStreamParser.cpp
-    src/CRC.cpp
+    $<TARGET_OBJECTS:radar_protocol>
   )
 
   target_include_directories(test_frame_stream_parser PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
-  )
-
-  ament_target_dependencies(test_frame_stream_parser
-    std_msgs
-    vision_interface
-  )
-
-  target_link_libraries(test_frame_stream_parser
-    ${OpenCV_LIBS}
   )
 
   ament_add_gtest(test_jam_key_transaction
@@ -136,9 +126,7 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_serial_configuration
     test/test_serial_configuration.cpp
-    src/SendReceive.cpp
-    src/CRC.cpp
-    src/FrameStreamParser.cpp
+    $<TARGET_OBJECTS:radar_protocol>
   )
 
   target_include_directories(test_serial_configuration PUBLIC
@@ -146,10 +134,8 @@ if(BUILD_TESTING)
   )
 
   ament_target_dependencies(test_serial_configuration
-    rclcpp
     std_msgs
     vision_interface
-    sdr_receiver
   )
 
   target_link_libraries(test_serial_configuration
