@@ -178,6 +178,52 @@ if(BUILD_TESTING)
     ${OpenCV_LIBS}
     Boost::system
   )
+
+  ament_add_gtest(test_cmd_process
+    test/test_cmd_process.cpp
+    src/SendReceive.cpp
+    src/CRC.cpp
+    src/FrameStreamParser.cpp
+  )
+
+  target_include_directories(test_cmd_process PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+  )
+
+  ament_target_dependencies(test_cmd_process
+    rclcpp
+    std_msgs
+    vision_interface
+    sdr_receiver
+  )
+
+  target_link_libraries(test_cmd_process
+    ${OpenCV_LIBS}
+    Boost::system
+  )
+
+  ament_add_gtest(test_frame_preprocess
+    test/test_frame_preprocess.cpp
+    src/SendReceive.cpp
+    src/CRC.cpp
+    src/FrameStreamParser.cpp
+  )
+
+  target_include_directories(test_frame_preprocess PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+  )
+
+  ament_target_dependencies(test_frame_preprocess
+    rclcpp
+    std_msgs
+    vision_interface
+    sdr_receiver
+  )
+
+  target_link_libraries(test_frame_preprocess
+    ${OpenCV_LIBS}
+    Boost::system
+  )
 endif()
 
 ament_package()

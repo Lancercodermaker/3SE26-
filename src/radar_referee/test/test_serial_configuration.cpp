@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <chrono>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -162,4 +163,21 @@ TEST(SerialConfiguration, bounded_open_timeout_not_infinite)
     EXPECT_FALSE(result);
     // Must return within 2 seconds — an infinite loop would never return
     EXPECT_LT(elapsed, std::chrono::seconds(2));
+}
+
+// =============================================================================
+// syncToFrameStart — closed/invalid port returns empty vector
+// =============================================================================
+
+TEST(SerialConfigurationTest, syncToFrameStartWithClosedPort)
+{
+    // syncToFrameStart requires an open serial port.
+    // With a closed/invalid port, read_some fails immediately,
+    // bytesRead remains 0, and the function returns an empty vector.
+    boost::asio::io_context io;
+    boost::asio::serial_port sp(io);
+    std::mutex sp_mutex;
+
+    auto result = syncToFrameStart(sp, sp_mutex, 128, 10);
+    EXPECT_TRUE(result.empty());
 }
