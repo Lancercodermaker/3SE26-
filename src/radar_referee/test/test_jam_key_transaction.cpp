@@ -166,3 +166,100 @@ TEST(JamKeyTransactionTest, different_level_allowed)
     auto out2 = tx.begin(LEVEL2, "keyBBB", t1);
     EXPECT_TRUE(out2.has_value());
 }
+
+// ---------------------------------------------------------------------------
+// 9. armed_output without begin returns nullopt
+// ---------------------------------------------------------------------------
+TEST(JamKeyTransactionTest, armed_output_without_begin_returns_nullopt)
+{
+    JamKeyTransaction tx;
+    auto out = tx.armed_output();
+    EXPECT_FALSE(out.has_value());
+}
+
+// ---------------------------------------------------------------------------
+// 10. armed_output after begin returns output
+// ---------------------------------------------------------------------------
+TEST(JamKeyTransactionTest, armed_output_after_begin_returns_output)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    auto begin_out = tx.begin(LEVEL1, "fcYqTC", t0);
+    ASSERT_TRUE(begin_out.has_value());
+
+    auto armed = tx.armed_output();
+    ASSERT_TRUE(armed.has_value());
+    EXPECT_EQ(armed->radar_cmd, begin_out->radar_cmd);
+    EXPECT_EQ(armed->password_type, 2);
+}
+
+// ---------------------------------------------------------------------------
+// 11. armed_output after write returns nullopt
+// ---------------------------------------------------------------------------
+TEST(JamKeyTransactionTest, armed_output_after_write_returns_nullopt)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    tx.begin(LEVEL1, "fcYqTC", t0);
+    tx.on_serial_write();
+
+    auto out = tx.armed_output();
+    EXPECT_FALSE(out.has_value());
+}
+
+// ---------------------------------------------------------------------------
+// 12. pending after begin returns true
+// ---------------------------------------------------------------------------
+TEST(JamKeyTransactionTest, pending_after_begin_returns_true)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    tx.begin(LEVEL1, "fcYqTC", t0);
+    EXPECT_TRUE(tx.pending());
+}
+
+// ---------------------------------------------------------------------------
+// 13. reset clears pending state
+// ---------------------------------------------------------------------------
+TEST(JamKeyTransactionTest, reset_clears_pending_state)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    tx.begin(LEVEL1, "fcYqTC", t0);
+    ASSERT_TRUE(tx.pending());
+
+    tx.reset();
+    EXPECT_FALSE(tx.pending());
+    EXPECT_FALSE(tx.accepted());
+    EXPECT_FALSE(tx.armed_output().has_value());
+}
+
+// ---------------------------------------------------------------------------
+// 14. on_serial_write without begin returns false
+// ---------------------------------------------------------------------------
+TEST(JamKeyTransactionTest, on_serial_write_without_begin_returns_false)
+{
+    JamKeyTransaction tx;
+    bool result = tx.on_serial_write();
+    EXPECT_FALSE(result);
+}
+
+// ---------------------------------------------------------------------------
+// 15. on_radar_info before send returns false
+// ---------------------------------------------------------------------------
+TEST(JamKeyTransactionTest, on_radar_info_before_send_returns_false)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    tx.begin(LEVEL1, "fcYqTC", t0);
+    // NOT calling on_serial_write() — so sent_ is still false
+    TimePoint t1 = t0 + std::chrono::seconds(2);
+    bool result = tx.on_radar_info(LEVEL2, t1);
+    EXPECT_FALSE(result);
+    EXPECT_FALSE(tx.accepted());
+}
