@@ -99,6 +99,11 @@ class Orchestrator:
     """
 
     def __init__(self, run_dir: Path, ros_domain_id: int) -> None:
+        # Refuse to run as root — always use the sdrdev user
+        if hasattr(os, "getuid") and os.getuid() == 0:
+            raise RuntimeError(
+                "Orchestrator must not run as root. Use sdrdev user."
+            )
         self.run_dir = run_dir
         self.ros_domain_id = ros_domain_id
         self.processes: List[ProcessSpec] = []
@@ -287,6 +292,25 @@ class Orchestrator:
             if not still_running:
                 break
             time.sleep(0.1)
+
+        # Phase 3: SIGKILL escalation for processes still alive after SIGTERM
+        for spec in self.processes:
+            if spec.pid is not None:
+                try:
+                    os.kill(spec.pid, 0)  # Check if still alive
+                except OSError:
+                    continue  # Already dead
+                try:
+                    os.kill(spec.pid, signal.SIGKILL)
+                    self._log_error(
+                        spec,
+                        f"SIGKILL sent to {spec.label} (pid {spec.pid})",
+                    )
+                except OSError as e:
+                    self._log_error(
+                        spec,
+                        f"Failed to SIGKILL {spec.label}: {e}",
+                    )
 
         # Record final exit codes
         for spec in self.processes:
