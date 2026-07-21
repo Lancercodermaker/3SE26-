@@ -58,16 +58,16 @@ void RefereeControl::wirelessKeyCallback(const sdr_receiver::msg::JamCode::Share
                 key_str += "?";
             }
         }
-        RCLCPP_INFO(this->get_logger(), "ASCII Key: [%s]", key_str.c_str());
-        _logger.INFO("ASCII Key: [" + key_str + "]");
+        RCLCPP_INFO(this->get_logger(), "Key received - cmd_id: 0x%04X, level: %d", msg->command_id, msg->level);
+        _logger.INFO("Key received - cmd_id: 0x" + std::to_string(msg->command_id) + ", level: " + std::to_string(msg->level));
 
         auto now = std::chrono::steady_clock::now();
         auto result = _jamTx.begin(_jam_level, key_str, now);
 
         if (!result.has_value())
         {
-            RCLCPP_WARN(this->get_logger(), "Key rejected by JamKeyTransaction: [%s]", key_str.c_str());
-            _logger.WARNING("Key rejected by JamKeyTransaction: [" + key_str + "]");
+            RCLCPP_WARN(this->get_logger(), "Key rejected by JamKeyTransaction - level: %d", msg->level);
+            _logger.WARNING("Key rejected by JamKeyTransaction - level: " + std::to_string(msg->level));
         }
         else
         {
