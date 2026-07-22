@@ -106,6 +106,14 @@ install(DIRECTORY launch
 
 if(BUILD_TESTING)
   # --- Tests ---
+  ament_add_gtest(test_protocol_header_contract
+    test/test_protocol_header_contract.cpp
+  )
+
+  target_include_directories(test_protocol_header_contract PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+  )
+
   ament_add_gtest(test_frame_stream_parser
     test/test_frame_stream_parser.cpp
     $<TARGET_OBJECTS:radar_protocol>
@@ -113,6 +121,20 @@ if(BUILD_TESTING)
 
   target_include_directories(test_frame_stream_parser PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+  )
+
+  # TARGET_OBJECTS adds radar_protocol's object files but does not propagate
+  # the object library's link interface to this test executable.
+  ament_target_dependencies(test_frame_stream_parser
+    rclcpp
+    std_msgs
+    vision_interface
+    sdr_receiver
+  )
+
+  target_link_libraries(test_frame_stream_parser
+    ${OpenCV_LIBS}
+    Boost::system
   )
 
   ament_add_gtest(test_jam_key_transaction
@@ -134,8 +156,10 @@ if(BUILD_TESTING)
   )
 
   ament_target_dependencies(test_serial_configuration
+    rclcpp
     std_msgs
     vision_interface
+    sdr_receiver
   )
 
   target_link_libraries(test_serial_configuration

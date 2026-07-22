@@ -3,9 +3,14 @@
 #include <cstddef>
 #include <vector>
 
+#include "robot_referee/RefereeProtocol.hpp"
+
 // Protocol maximum data_length; frames declaring larger data_length are rejected.
 // 128 bytes covers the largest known RoboMaster user_data payload (112 bytes) plus margin.
-inline constexpr uint16_t PROTOCOL_MAX_DATA_LENGTH = 128;
+inline constexpr std::uint16_t kFrameStreamParserMaxDataLength =
+    PROTOCOL_MAX_DATA_LENGTH;
+static_assert(kFrameStreamParserMaxDataLength == 128,
+              "The stream parser payload boundary must remain 128 bytes.");
 
 class FrameStreamParser {
 public:

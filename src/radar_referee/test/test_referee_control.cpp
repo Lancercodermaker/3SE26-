@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,7 +14,6 @@
 #include "sdr_receiver/msg/jam_code.hpp"
 #include "sdr_receiver/msg/radar_wireless_frame.hpp"
 #include "sdr_receiver/msg/radar_context.hpp"
-#include "vision_interface/msg/match_info.hpp"
 
 // =============================================================================
 // Test Fixture
@@ -52,6 +52,84 @@ protected:
         controller_.reset();
     }
 
+    // RefereeControl grants friendship to this fixture, not to the generated
+    // TEST_F test classes.  Keep all private state access inside fixture
+    // helpers so tests exercise behavior without widening the runtime API.
+    bool jamTransactionPending() const
+    {
+        return controller_->_jamTx.pending();
+    }
+
+    bool armJamTransaction(const std::string& key,
+                           std::chrono::steady_clock::time_point now)
+    {
+        return controller_->_jamTx.begin(controller_->_jam_level, key, now)
+            .has_value();
+    }
+
+    bool jamTransactionHasArmedOutput() const
+    {
+        return controller_->_jamTx.armed_output().has_value();
+    }
+
+    void setRadarContextState(uint8_t game_progress, uint16_t stage_remain_time,
+                              uint8_t self_id, uint8_t radar_info_raw,
+                              uint8_t jam_level, bool key_mutable)
+    {
+        controller_->_game_progress = game_progress;
+        controller_->_stage_remain_time = stage_remain_time;
+        controller_->_self_ID = self_id;
+        controller_->_radar_info_raw = radar_info_raw;
+        controller_->_jam_level = jam_level;
+        controller_->_key_mutable = key_mutable;
+    }
+
+    void setFrameBuffer(const std::vector<std::vector<uint8_t>>& frames)
+    {
+        controller_->_frameBuffer = frames;
+    }
+
+    void clearFrameBuffer()
+    {
+        controller_->_frameBuffer.clear();
+    }
+
+    uint8_t gameProgress() const { return controller_->_game_progress; }
+    uint16_t stageRemainTime() const { return controller_->_stage_remain_time; }
+    uint8_t selfId() const { return controller_->_self_ID; }
+    uint16_t markProgress() const { return controller_->_markProgress; }
+    uint8_t radarInfoRaw() const { return controller_->_radar_info_raw; }
+    uint8_t vulnerableOpp() const { return controller_->_vulnerableOpp; }
+    uint8_t jamLevel() const { return controller_->_jam_level; }
+    bool keyMutable() const { return controller_->_key_mutable; }
+
+    void invokeWirelessKeyCallback(
+        const std::shared_ptr<sdr_receiver::msg::JamCode>& msg)
+    {
+        controller_->wirelessKeyCallback(msg);
+    }
+
+    void invokeWirelessFrameCallback(
+        const std::shared_ptr<sdr_receiver::msg::RadarWirelessFrame>& msg)
+    {
+        controller_->wirelessFrameCallback(msg);
+    }
+
+    void invokePublishRadarContext()
+    {
+        controller_->publishRadarContext();
+    }
+
+    void invokeSendKey()
+    {
+        controller_->sendKey();
+    }
+
+    void invokeExecuteCommand()
+    {
+        controller_->executeCommand();
+    }
+
     /// Build a minimal frame buffer suitable for feeding into _frameBuffer
     /// and then calling executeCommand() via cmdProcess.
     /// The frame is structurally correct (offsets, SOF) but CRC fields are
@@ -82,6 +160,31 @@ protected:
     std::shared_ptr<RefereeControl> controller_;
 };
 
+TEST(Robot2TimeTest, map_subscript_entry_without_location_is_not_fresh)
+{
+    std::map<int8_t, Robot2Time> robots;
+
+    Robot2Time& robot = robots[1];
+
+    EXPECT_EQ(robot._robotId, 0U);
+    EXPECT_EQ(robot._hp, 0U);
+    EXPECT_EQ(robot._remaining_bullets, 0U);
+    EXPECT_FALSE(robot._markProgress);
+    EXPECT_FALSE(robot._warning);
+    EXPECT_EQ(robot._guessTimes, 0);
+    EXPECT_EQ(robot._locationIndex, 0);
+    EXPECT_FALSE(robot.hasFreshLocation(std::chrono::steady_clock::now(),
+                                        std::chrono::milliseconds(1500)));
+
+    Robot2Time reported_robot(1);
+    EXPECT_FALSE(reported_robot.hasFreshLocation(std::chrono::steady_clock::now(),
+                                                 std::chrono::milliseconds(1500)));
+
+    reported_robot._time_l = std::chrono::steady_clock::now();
+    EXPECT_TRUE(reported_robot.hasFreshLocation(std::chrono::steady_clock::now(),
+                                                std::chrono::milliseconds(1500)));
+}
+
 // =============================================================================
 // A) wirelessKeyCallback() — 3 branches → 4 tests
 // =============================================================================
@@ -97,10 +200,10 @@ TEST_F(RefereeControlTest, keyCallbackValidKeyAccepted)
     msg->key_mutable = true;
 
     // First call: unique (level=1, key="abcdef") → begin() should return value
-    EXPECT_NO_THROW(controller_->wirelessKeyCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessKeyCallback(msg));
 
     // Verify _jamTx is armed
-    EXPECT_TRUE(controller_->_jamTx.pending());
+    EXPECT_TRUE(jamTransactionPending());
 }
 
 // --- Valid 6-byte key rejected (cooldown / duplicate) ------------------------
@@ -114,10 +217,10 @@ TEST_F(RefereeControlTest, keyCallbackValidKeyRejected)
     msg->key_mutable = true;
 
     // First call: accepted
-    EXPECT_NO_THROW(controller_->wirelessKeyCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessKeyCallback(msg));
 
     // Second call: same (level, key) within cooldown → begin() returns nullopt
-    EXPECT_NO_THROW(controller_->wirelessKeyCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessKeyCallback(msg));
 }
 
 // --- Non-alphanumeric 6-byte key → rejected by JamKeyTransaction -----------
@@ -132,9 +235,9 @@ TEST_F(RefereeControlTest, keyCallbackInvalidKeySize)
     msg->key = {0x21, 0x40, 0x23, 0x24, 0x25, 0x5E}; // "!@#$%^"
     msg->key_mutable = true;
 
-    EXPECT_NO_THROW(controller_->wirelessKeyCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessKeyCallback(msg));
     // _jamTx should NOT be armed (begin rejected non-alphanumeric)
-    EXPECT_FALSE(controller_->_jamTx.pending());
+    EXPECT_FALSE(jamTransactionPending());
 }
 
 // --- Key not valid -----------------------------------------------------------
@@ -147,9 +250,9 @@ TEST_F(RefereeControlTest, keyCallbackKeyNotValid)
     msg->key = {0x61, 0x62, 0x63, 0x64, 0x65, 0x66}; // 6 bytes
     msg->key_mutable = true;
 
-    EXPECT_NO_THROW(controller_->wirelessKeyCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessKeyCallback(msg));
     // _jamTx should remain idle
-    EXPECT_FALSE(controller_->_jamTx.pending());
+    EXPECT_FALSE(jamTransactionPending());
 }
 
 // =============================================================================
@@ -160,8 +263,8 @@ TEST_F(RefereeControlTest, keyCallbackKeyNotValid)
 TEST_F(RefereeControlTest, sendKeyWhenNoArmedOutput)
 {
     // _jamTx is not armed → armed_output() returns nullopt → sendKey returns
-    EXPECT_NO_THROW(controller_->sendKey());
-    EXPECT_FALSE(controller_->_jamTx.pending());
+    EXPECT_NO_THROW(invokeSendKey());
+    EXPECT_FALSE(jamTransactionPending());
 }
 
 // --- Armed output present → builds frame, attempts serial write --------------
@@ -171,14 +274,13 @@ TEST_F(RefereeControlTest, sendKeyWhenArmedOutputPresent)
 
     // Arm the transaction directly
     auto t0 = Clock::now();
-    auto armed = controller_->_jamTx.begin(controller_->_jam_level, "abcdef", t0);
-    ASSERT_TRUE(armed.has_value());
-    ASSERT_TRUE(controller_->_jamTx.armed_output().has_value());
+    ASSERT_TRUE(armJamTransaction("abcdef", t0));
+    ASSERT_TRUE(jamTransactionHasArmedOutput());
 
     // sendKey() will: (a) consume armed_output → call sendFrame() → boost::asio::write
     // Since no serial port is open, write() throws.
     // The test verifies we reach the armed_output branch without segfault.
-    EXPECT_ANY_THROW(controller_->sendKey());
+    EXPECT_ANY_THROW(invokeSendKey());
 }
 
 // =============================================================================
@@ -196,7 +298,7 @@ TEST_F(RefereeControlTest, frameCallbackCrcFailure)
     msg->source_target = "test";
     msg->team = "red";
 
-    EXPECT_NO_THROW(controller_->wirelessFrameCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessFrameCallback(msg));
 }
 
 // --- Both CRC ok + cmd_id=0x0A01 → processWirelessPosition -------------------
@@ -211,7 +313,7 @@ TEST_F(RefereeControlTest, frameCallbackPositionDispatch)
     msg->source_target = "test";
     msg->team = "red";
 
-    EXPECT_NO_THROW(controller_->wirelessFrameCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessFrameCallback(msg));
 }
 
 // --- Both CRC ok + cmd_id=0x0A02 → processWirelessHp -------------------------
@@ -226,7 +328,7 @@ TEST_F(RefereeControlTest, frameCallbackHpDispatch)
     msg->source_target = "test";
     msg->team = "red";
 
-    EXPECT_NO_THROW(controller_->wirelessFrameCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessFrameCallback(msg));
 }
 
 // --- Both CRC ok + unknown cmd_id → info log, no crash -----------------------
@@ -240,7 +342,7 @@ TEST_F(RefereeControlTest, frameCallbackUnknownCmdId)
     msg->source_target = "test";
     msg->team = "red";
 
-    EXPECT_NO_THROW(controller_->wirelessFrameCallback(msg));
+    EXPECT_NO_THROW(invokeWirelessFrameCallback(msg));
 }
 
 // =============================================================================
@@ -249,14 +351,9 @@ TEST_F(RefereeControlTest, frameCallbackUnknownCmdId)
 
 TEST_F(RefereeControlTest, publishRadarContextDuringMatch)
 {
-    controller_->_game_progress = 4;        // match in progress
-    controller_->_stage_remain_time = 300;  // 5 minutes remaining
-    controller_->_self_ID = 109;
-    controller_->_radar_info_raw = 0x42;
-    controller_->_jam_level = 2;
-    controller_->_key_mutable = false;
+    setRadarContextState(4, 300, 109, 0x42, 2, false); // match in progress
 
-    EXPECT_NO_THROW(controller_->publishRadarContext());
+    EXPECT_NO_THROW(invokePublishRadarContext());
     // The publishRadarContext calls _radarContextPub->publish(msg).
     // Since we can't easily capture published messages without a subscriber,
     // we just verify no crash and that member access paths are exercised.
@@ -264,14 +361,9 @@ TEST_F(RefereeControlTest, publishRadarContextDuringMatch)
 
 TEST_F(RefereeControlTest, publishRadarContextNotDuringMatch)
 {
-    controller_->_game_progress = 0;         // not started
-    controller_->_stage_remain_time = 0;
-    controller_->_self_ID = 9;
-    controller_->_radar_info_raw = 0x00;
-    controller_->_jam_level = 1;
-    controller_->_key_mutable = true;
+    setRadarContextState(0, 0, 9, 0x00, 1, true); // not started
 
-    EXPECT_NO_THROW(controller_->publishRadarContext());
+    EXPECT_NO_THROW(invokePublishRadarContext());
     // match_time should be -200 (not set from stage_remain_time)
 }
 
@@ -290,11 +382,11 @@ TEST_F(RefereeControlTest, executeCommandGameStateCorrectSize)
     payload[2] = 0x01;                       // stage_remain_time HI
 
     auto frame = buildTestFrame(GAME_STATE_ID, payload);
-    controller_->_frameBuffer = {frame};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    EXPECT_NO_THROW(invokeExecuteCommand());
 
-    EXPECT_EQ(controller_->_game_progress, 4);
-    EXPECT_EQ(controller_->_stage_remain_time, 300);
+    EXPECT_EQ(gameProgress(), 4);
+    EXPECT_EQ(stageRemainTime(), 300);
 }
 
 // --- GAME_STATE_ID wrong size ------------------------------------------------
@@ -302,10 +394,10 @@ TEST_F(RefereeControlTest, executeCommandGameStateWrongSize)
 {
     std::vector<uint8_t> payload(5, 0); // wrong: should be 11
     auto frame = buildTestFrame(GAME_STATE_ID, payload);
-    controller_->_frameBuffer = {frame};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    EXPECT_NO_THROW(invokeExecuteCommand());
     // _game_progress should NOT have changed
-    EXPECT_EQ(controller_->_game_progress, 0);
+    EXPECT_EQ(gameProgress(), 0);
 }
 
 // --- ROBOT_STATUS_ID correct size --------------------------------------------
@@ -315,10 +407,10 @@ TEST_F(RefereeControlTest, executeCommandRobotStatusCorrectSize)
     payload[0] = 9;                          // robot_id = 9 (red radar)
 
     auto frame = buildTestFrame(ROBOT_STATUS_ID, payload);
-    controller_->_frameBuffer = {frame};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    EXPECT_NO_THROW(invokeExecuteCommand());
 
-    EXPECT_EQ(controller_->_self_ID, 9);
+    EXPECT_EQ(selfId(), 9);
 }
 
 // --- ROBOT_STATUS_ID wrong size ----------------------------------------------
@@ -326,10 +418,10 @@ TEST_F(RefereeControlTest, executeCommandRobotStatusWrongSize)
 {
     std::vector<uint8_t> payload(3, 0); // wrong: should be 13
     auto frame = buildTestFrame(ROBOT_STATUS_ID, payload);
-    controller_->_frameBuffer = {frame};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    EXPECT_NO_THROW(invokeExecuteCommand());
     // _self_ID should NOT have changed
-    EXPECT_EQ(controller_->_self_ID, 109);
+    EXPECT_EQ(selfId(), 109);
 }
 
 // --- RADAR_MARK_DATA_ID correct size -----------------------------------------
@@ -340,13 +432,13 @@ TEST_F(RefereeControlTest, executeCommandRadarMarkDataCorrectSize)
     payload[1] = 0x00;                       // mark_progress HI → mark_progress = 15
 
     auto frame = buildTestFrame(RADAR_MARK_DATA_ID, payload);
-    controller_->_frameBuffer = {frame};
+    setFrameBuffer({frame});
 
     // _robotList is empty at this point (no refereeInit), but the code accesses
     // _robotList[i] for i in 1..7 which default-constructs entries
-    EXPECT_NO_THROW(controller_->executeCommand());
+    EXPECT_NO_THROW(invokeExecuteCommand());
 
-    EXPECT_EQ(controller_->_markProgress, 15);
+    EXPECT_EQ(markProgress(), 15);
 }
 
 // --- RADAR_MARK_DATA_ID wrong size -------------------------------------------
@@ -354,11 +446,11 @@ TEST_F(RefereeControlTest, executeCommandRadarMarkDataWrongSize)
 {
     std::vector<uint8_t> payload(5, 0); // wrong: should be 2
     auto frame = buildTestFrame(RADAR_MARK_DATA_ID, payload);
-    controller_->_frameBuffer = {frame};
-    uint16_t prev_mark = controller_->_markProgress;
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    uint16_t prev_mark = markProgress();
+    EXPECT_NO_THROW(invokeExecuteCommand());
     // _markProgress should NOT have changed
-    EXPECT_EQ(controller_->_markProgress, prev_mark);
+    EXPECT_EQ(markProgress(), prev_mark);
 }
 
 // --- RADAR_INFO_ID correct size ----------------------------------------------
@@ -375,13 +467,13 @@ TEST_F(RefereeControlTest, executeCommandRadarInfoCorrectSize)
     payload[0] = 0x37;
     
     auto frame = buildTestFrame(RADAR_INFO_ID, payload);
-    controller_->_frameBuffer = {frame};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    EXPECT_NO_THROW(invokeExecuteCommand());
 
-    EXPECT_EQ(controller_->_radar_info_raw, 0x37);
-    EXPECT_EQ(controller_->_vulnerableOpp, 0x03);
-    EXPECT_EQ(controller_->_jam_level, 2);
-    EXPECT_EQ(controller_->_key_mutable, true);
+    EXPECT_EQ(radarInfoRaw(), 0x37);
+    EXPECT_EQ(vulnerableOpp(), 0x03);
+    EXPECT_EQ(jamLevel(), 2);
+    EXPECT_EQ(keyMutable(), true);
 }
 
 // --- RADAR_INFO_ID wrong size ------------------------------------------------
@@ -389,11 +481,11 @@ TEST_F(RefereeControlTest, executeCommandRadarInfoWrongSize)
 {
     std::vector<uint8_t> payload(3, 0); // wrong: should be 1
     auto frame = buildTestFrame(RADAR_INFO_ID, payload);
-    controller_->_frameBuffer = {frame};
-    uint8_t prev_raw = controller_->_radar_info_raw;
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    uint8_t prev_raw = radarInfoRaw();
+    EXPECT_NO_THROW(invokeExecuteCommand());
     // _radar_info_raw should NOT have changed
-    EXPECT_EQ(controller_->_radar_info_raw, prev_raw);
+    EXPECT_EQ(radarInfoRaw(), prev_raw);
 }
 
 // --- Unknown cmd_id ----------------------------------------------------------
@@ -402,8 +494,8 @@ TEST_F(RefereeControlTest, executeCommandUnknownCmdId)
     std::vector<uint8_t> payload(4, 0xAA);
     uint16_t unknown_cmd = 0xDEAD;
     auto frame = buildTestFrame(unknown_cmd, payload);
-    controller_->_frameBuffer = {frame};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame});
+    EXPECT_NO_THROW(invokeExecuteCommand());
     // State should be unchanged — error string branch silently handled
 }
 
@@ -416,18 +508,18 @@ TEST_F(RefereeControlTest, executeCommandBufferTooSmall)
     tiny_buffer[SOF_OFFSET] = 0xA5;
     // cmd_id at offset 5-6 would be 0 (but buffer is too small for meaningful parse)
 
-    controller_->_frameBuffer = {tiny_buffer};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({tiny_buffer});
+    EXPECT_NO_THROW(invokeExecuteCommand());
     // No crash, error string silently consumed
 }
 
 // --- Empty _frameBuffer is a no-op -------------------------------------------
 TEST_F(RefereeControlTest, executeCommandEmptyFrameBuffer)
 {
-    controller_->_frameBuffer.clear();
-    uint8_t prev_progress = controller_->_game_progress;
-    EXPECT_NO_THROW(controller_->executeCommand());
-    EXPECT_EQ(controller_->_game_progress, prev_progress);
+    clearFrameBuffer();
+    uint8_t prev_progress = gameProgress();
+    EXPECT_NO_THROW(invokeExecuteCommand());
+    EXPECT_EQ(gameProgress(), prev_progress);
 }
 
 // --- Multiple frames in buffer -----------------------------------------------
@@ -444,9 +536,9 @@ TEST_F(RefereeControlTest, executeCommandMultipleFrames)
     auto frame1 = buildTestFrame(ROBOT_STATUS_ID, payload1);
     auto frame2 = buildTestFrame(RADAR_INFO_ID, payload2);
 
-    controller_->_frameBuffer = {frame1, frame2};
-    EXPECT_NO_THROW(controller_->executeCommand());
+    setFrameBuffer({frame1, frame2});
+    EXPECT_NO_THROW(invokeExecuteCommand());
 
-    EXPECT_EQ(controller_->_self_ID, 109);
-    EXPECT_EQ(controller_->_radar_info_raw, 0x13);
+    EXPECT_EQ(selfId(), 109);
+    EXPECT_EQ(radarInfoRaw(), 0x13);
 }

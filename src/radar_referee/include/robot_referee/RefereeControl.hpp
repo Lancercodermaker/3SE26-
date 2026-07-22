@@ -18,6 +18,8 @@
 #include "sdr_receiver/msg/jam_code.hpp"
 #include "sdr_receiver/msg/radar_context.hpp"
 #include "vision_interface/msg/detect_result.hpp"
+#include "vision_interface/msg/match_info.hpp"
+#include "vision_interface/msg/radar2_sentry.hpp"
 
 
 
@@ -35,9 +37,19 @@ struct Robot2Time
     uint16_t _hp = 0;
     uint16_t _remaining_bullets = 0;
 
+    // map::operator[] needs a default constructor, but an entry with no
+    // received location must remain distinguishable from a fresh report.
+    Robot2Time() = default;
+
+    bool hasFreshLocation(std::chrono::steady_clock::time_point now,
+                          std::chrono::milliseconds threshold) const
+    {
+        return _time_l != std::chrono::steady_clock::time_point{} &&
+               std::chrono::duration_cast<std::chrono::milliseconds>(now - _time_l) <= threshold;
+    }
+
     Robot2Time(uint8_t robotId)
     {
-        _time_l = std::chrono::steady_clock::now();
         _time_w = std::chrono::steady_clock::now();
         _time_m = std::chrono::steady_clock::now();
         _robotId = robotId;

@@ -518,12 +518,13 @@ void RefereeControl::executeCommand()
 void RefereeControl::selectLocation()
 {
     static int guessIndex = 0;
+    const auto current_time = std::chrono::steady_clock::now();
     map_robot_data_t map_robot_data{};
     frame_t frame{};
 
 for(int index = 1; index <= 7; index++)
     {
-        if(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -  _robotList[index]._time_l) > _timeThreshold)
+        if (!_robotList[index].hasFreshLocation(current_time, _timeThreshold))
         {  // 超时处理
             // if(index == 7)
             // {
@@ -583,7 +584,7 @@ for(int index = 1; index <= 7; index++)
         if(index == 5) continue;
         int ally_index = -index;
         
-        if(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -  _robotList[ally_index]._time_l) > _timeThreshold)
+        if (!_robotList[ally_index].hasFreshLocation(current_time, _timeThreshold))
         {
             RCLCPP_WARN(this->get_logger(), "%d not find ", ally_index);
             continue;
@@ -636,8 +637,7 @@ void RefereeControl::sendWarnning()
         for (size_t j = 0; j < _warningPolygon.size(); j++)
         {
             if (cv::pointPolygonTest(_warningPolygon[j], _robotList[i]._location, false) == 1 &&
-                std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::steady_clock::now() - _robotList[i]._time_l) < _timeThreshold)
+                _robotList[i].hasFreshLocation(std::chrono::steady_clock::now(), _timeThreshold))
             {
                 RCLCPP_ERROR(this->get_logger(), "Ployg_time%d", i);
                 if (_robotList[i]._warning == false)

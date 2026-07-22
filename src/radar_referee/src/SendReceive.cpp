@@ -1,4 +1,5 @@
 #include "robot_referee/SendReceive.hpp"
+#include <iostream>
 #include <mutex>
 #include "robot_referee/FrameStreamParser.hpp"
 

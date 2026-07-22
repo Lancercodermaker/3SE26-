@@ -63,7 +63,7 @@ std::vector<std::vector<uint8_t>> FrameStreamParser::push(const std::vector<uint
         // ------------------------------------------------------------------
         // Step 5 — Reject declared length exceeding protocol maximum
         // ------------------------------------------------------------------
-        if (data_length > PROTOCOL_MAX_DATA_LENGTH)
+        if (data_length > kFrameStreamParserMaxDataLength)
         {
             pos += 1;
             continue;
