@@ -339,7 +339,7 @@ class TestCompressedMatchPTY:
 
             # Drain any output from slave
             driver_output = _read_all_nonblocking(slave_fd, timeout_ms=500)
-            frames = extract_complete_frames(
+            frames, _ = extract_complete_frames(
                 bytes(transport.tx_buffer), 0
             )
 

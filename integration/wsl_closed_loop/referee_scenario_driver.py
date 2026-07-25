@@ -98,10 +98,11 @@ class RefereeScenarioDriver:
     referee acceptance rules, and records every decision.
 
     Acceptance rules (design spec sections 4.2, 6):
+        0. Referee must have declared key_mutable=True in the latest 0x020E
         1. Must be type-2 (password_type == 2)
         2. Key must be exactly 6 alphanumeric ASCII characters
         3. receiver_id must be 0x8080
-        4. Same (level, key) pair must not be accepted twice within 10 s
+        4. Same (level, key_str) pair must not be accepted twice within 10 s
         5. On acceptance, the radar level is raised by 1 (capped at 3)
            and a new 0x020E frame is emitted
 
@@ -154,7 +155,12 @@ class RefereeScenarioDriver:
             self._send_radar_info(event)
 
             # ── Process incoming responses ──
-            self._process_responses(time.monotonic())
+            # Only poll the radar when the referee has declared key mutation
+            # is permitted.  Keys that arrive while key_mutable is False are
+            # left in the PTY buffer and evaluated on the next eligible event
+            # or the final drain.
+            if self.current_key_mutable:
+                self._process_responses(time.monotonic())
 
             # ── Record transition ──
             self.decision_trace.append(
@@ -233,6 +239,18 @@ class RefereeScenarioDriver:
                 decoded = decode_0x0301(frame)
             except ValueError:
                 continue  # Malformed frame — skip
+
+            # ── Mutability guard: the referee only accepts keys when the
+            # most recent 0x020E radar-info frame declared key_mutable=True.
+            if not self.current_key_mutable:
+                self.decision_trace.append(
+                    {
+                        "decision": "reject",
+                        "reason": "key_not_mutable",
+                        "timestamp": now,
+                    }
+                )
+                continue
 
             # ── Rule 1: must be type-2 ──
             password_type = decoded.get("password_type", 0)
@@ -340,6 +358,9 @@ class RefereeScenarioDriver:
             )
 
             self._emit_level_rise(new_level)
+            # Subsequent keys in the same read batch must be checked against
+            # the newly promoted level, not the snapshot taken at batch start.
+            batch_level = self.current_level
 
         # ── Advance consumed offset past all processed frames ──
         self._consumed_offset = consumed

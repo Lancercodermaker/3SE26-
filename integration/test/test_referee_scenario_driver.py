@@ -527,6 +527,8 @@ class TestDriverEnforcesTenSecondDuplicate:
     """Same level+key within 10s → second one rejected."""
 
     def test_driver_enforces_ten_second_duplicate(self, tmp_path):
+        import threading
+
         from integration.wsl_closed_loop.pty_transport import PtyTransport
         from integration.wsl_closed_loop.referee_scenario_driver import (
             RefereeScenarioDriver,
@@ -541,7 +543,41 @@ class TestDriverEnforcesTenSecondDuplicate:
             transport.start_identity = f"pid={transport.pid}"
             transport._setup_nonblocking()
 
-            scenario = _make_minimal_scenario()
+            # Two distinct in_match events at the same level so the second
+            # identical key is checked against the same (level, key) pair.
+            scenario = Scenario.from_dict(
+                {
+                    "events": [
+                        {
+                            "id": "match_start",
+                            "at_ms": 0,
+                            "phase": "in_match",
+                            "game_progress": 4,
+                            "radar_level": 1,
+                            "key_mutable": True,
+                            "referee_online": True,
+                        },
+                        {
+                            "id": "still_l1",
+                            "at_ms": 50,
+                            "phase": "in_match",
+                            "game_progress": 4,
+                            "radar_level": 1,
+                            "key_mutable": True,
+                            "referee_online": True,
+                        },
+                        {
+                            "id": "ended",
+                            "at_ms": 100,
+                            "phase": "ended",
+                            "game_progress": 5,
+                            "radar_level": 0,
+                            "key_mutable": False,
+                            "referee_online": False,
+                        },
+                    ]
+                }
+            )
             driver = RefereeScenarioDriver(scenario, transport)
 
             # Build two identical key verification frames
@@ -556,12 +592,19 @@ class TestDriverEnforcesTenSecondDuplicate:
                 sender_id=0x0009,
             )
 
-            # Feed both frames
+            # Feed the first frame before the driver starts
             os.write(slave_fd, key_frame_1)
-            os.write(slave_fd, key_frame_2)
-            time.sleep(0.05)
 
-            driver.run()
+            # Run driver in background so we can inject the second frame
+            # between the two L1 events.
+            driver_thread = threading.Thread(target=driver.run)
+            driver_thread.start()
+
+            # Inject the duplicate after the first event has processed
+            time.sleep(0.02)
+            os.write(slave_fd, key_frame_2)
+
+            driver_thread.join()
             _ = _read_all_nonblocking(slave_fd)
 
             trace = driver.get_decision_trace()
@@ -650,6 +693,160 @@ class TestDriverEmitsLevelRaiseAfterValidResponse:
             assert 1 in levels_seen, (
                 f"Expected L1 from the original event, levels seen: {levels_seen}"
             )
+
+        finally:
+            os.close(slave_fd)
+            transport.close()
+
+
+class TestDriverRejectsKeyWhenNotMutable:
+    """A key injected when key_mutable=False must be rejected."""
+
+    def test_rejects_key_when_not_mutable(self, tmp_path):
+        from integration.wsl_closed_loop.pty_transport import PtyTransport
+        from integration.wsl_closed_loop.referee_scenario_driver import (
+            RefereeScenarioDriver,
+        )
+
+        master_fd, slave_fd = _open_pty_pair()
+        try:
+            transport = PtyTransport()
+            transport.master_fd = master_fd
+            transport.slave_path = os.ttyname(slave_fd)
+            transport.pid = os.getpid()
+            transport.start_identity = f"pid={transport.pid}"
+            transport._setup_nonblocking()
+
+            scenario = Scenario.from_dict(
+                {
+                    "events": [
+                        {
+                            "id": "not_mutable",
+                            "at_ms": 0,
+                            "phase": "pregame_ready",
+                            "game_progress": 2,
+                            "radar_level": 1,
+                            "key_mutable": False,
+                            "referee_online": True,
+                        },
+                        {
+                            "id": "ended",
+                            "at_ms": 100,
+                            "phase": "ended",
+                            "game_progress": 5,
+                            "radar_level": 0,
+                            "key_mutable": False,
+                            "referee_online": False,
+                        },
+                    ]
+                }
+            )
+            driver = RefereeScenarioDriver(scenario, transport)
+
+            key_frame = encode_key_verification(
+                radar_cmd=1,
+                key_bytes=b"K1K1K1",
+            )
+            os.write(slave_fd, key_frame)
+            time.sleep(0.05)
+
+            driver.run()
+            _ = _read_all_nonblocking(slave_fd)
+
+            trace = driver.get_decision_trace()
+            accepts = [t for t in trace if t.get("decision") == "accept"]
+            rejects = [t for t in trace if t.get("decision") == "reject"]
+
+            assert len(accepts) == 0, (
+                f"Key accepted while key_mutable=False: {accepts}"
+            )
+            key_mutable_rejects = [
+                r for r in rejects if r.get("reason") == "key_not_mutable"
+            ]
+            assert len(key_mutable_rejects) >= 1, (
+                f"Expected reject reason key_not_mutable, got trace: {trace}"
+            )
+
+        finally:
+            os.close(slave_fd)
+            transport.close()
+
+
+class TestDriverProgressesLevelWithinBatch:
+    """Three keys in one read batch must be accepted at levels 1, 2, 3."""
+
+    def test_progresses_level_within_single_batch(self, tmp_path):
+        from integration.wsl_closed_loop.pty_transport import PtyTransport
+        from integration.wsl_closed_loop.referee_scenario_driver import (
+            RefereeScenarioDriver,
+        )
+
+        master_fd, slave_fd = _open_pty_pair()
+        try:
+            transport = PtyTransport()
+            transport.master_fd = master_fd
+            transport.slave_path = os.ttyname(slave_fd)
+            transport.pid = os.getpid()
+            transport.start_identity = f"pid={transport.pid}"
+            transport._setup_nonblocking()
+
+            scenario = Scenario.from_dict(
+                {
+                    "events": [
+                        {
+                            "id": "match",
+                            "at_ms": 0,
+                            "phase": "in_match",
+                            "game_progress": 4,
+                            "radar_level": 1,
+                            "key_mutable": True,
+                            "referee_online": True,
+                        },
+                        {
+                            "id": "ended",
+                            "at_ms": 100,
+                            "phase": "ended",
+                            "game_progress": 5,
+                            "radar_level": 0,
+                            "key_mutable": False,
+                            "referee_online": False,
+                        },
+                    ]
+                }
+            )
+            driver = RefereeScenarioDriver(scenario, transport)
+
+            os.write(
+                slave_fd,
+                encode_key_verification(radar_cmd=1, key_bytes=b"K1K1K1"),
+            )
+            os.write(
+                slave_fd,
+                encode_key_verification(radar_cmd=2, key_bytes=b"K2K2K2"),
+            )
+            os.write(
+                slave_fd,
+                encode_key_verification(radar_cmd=3, key_bytes=b"K3K3K3"),
+            )
+            time.sleep(0.05)
+
+            driver.run()
+            _ = _read_all_nonblocking(slave_fd)
+
+            trace = driver.get_decision_trace()
+            accepts = [t for t in trace if t.get("decision") == "accept"]
+
+            assert len(accepts) == 3, (
+                f"Expected 3 accepts (K1/K2/K3), got {len(accepts)}: {accepts}"
+            )
+            assert [a["level"] for a in accepts] == [1, 2, 3], (
+                f"Expected levels [1, 2, 3], got {[a['level'] for a in accepts]}"
+            )
+
+            accepted_keys = [(a["level"], a["key"]) for a in accepts]
+            assert (1, "K1K1K1") in accepted_keys, "K1K1K1 not accepted at L1"
+            assert (2, "K2K2K2") in accepted_keys, "K2K2K2 not accepted at L2"
+            assert (3, "K3K3K3") in accepted_keys, "K3K3K3 not accepted at L3"
 
         finally:
             os.close(slave_fd)
