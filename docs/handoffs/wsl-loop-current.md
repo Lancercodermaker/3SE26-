@@ -635,6 +635,17 @@ Also added `pytest.fail()` with stdout capture on premature exit for better futu
 
 - `tools/wsl/closed_loop.sh`: Removed Windows CRLF line endings that caused `/usr/bin/env: 'bash\r': No such file or directory` in WSL
 
+#### Task 4 manifest rebuild & rerun (2026-07-26)
+
+- Manifest rebuilt with `tools/build_l3_manifest.py`: 17 entries, all SHA-256 hashes unchanged (no file drift since 2026-07-25)
+- `closed_loop.sh run-suite L3` rerun in WSL as `sdrdev`:
+  - **32 contract tests**: ALL PASS
+  - **17 recording validations**: ALL PASS (0 failed, 0 skipped)
+    - 3 `confirmed_oracle` → `synthetic_key: fcYqTc` ✅
+    - 1 `candidate` → no truth claim ✅
+    - 2 `context_negative` → `synthetic_key: UNKNOWN`, zero JamCode enforced by contract ✅
+    - 11 `fault` → all have `safe_failure_reason` ✅
+
 #### Residual risk
 
 - The current L3 suite validates manifest schema, hashes, and evidence contracts, but does not actually decode recordings through the receiver to verify `fcYqTc` extraction. Full decode validation requires receiver integration with the manifest runner (future enhancement).
