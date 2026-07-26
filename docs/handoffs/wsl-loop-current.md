@@ -349,7 +349,7 @@ Prove L0-L2 with fast contract and live PTY production-slice runs.
 
 ### Task 11 completion (2026-07-20)
 
-- Commit: *(not committed — pending independent review per Task 11 MUST NOT DO)*
+- Commit: `63fac0c` — `test: prove WSL radar receiver closed loop`
 - Branch: `codex/wsl-protocol-integration`
 - Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
 
@@ -431,8 +431,9 @@ All tests on this branch are ready for review. After review approval, each L0/L1
 
 ### Task 12 completion — First-stage software gate
 
+- Commit: `6fb41df` — `docs: publish WSL closed-loop acceptance workflow`
 - Branch: `codex/wsl-protocol-integration`
-- HEAD: `63fac0cddb0f6765fa55c40285756dd50ca880de`
+- HEAD: `6fb41df429c5d455f9fc6ed7458cd05f0ed8c5ea`
 - Snapshot: `E:\wsl-snapshots\Ubuntu-22.04-20260719T023051266-0400.tar` (SHA-256 `BF406F4A84F3D741EE336B8D772461C8DA23B01F9BF499D6C830920A30DF2824`)
 - L0: 810 passed, 11 skipped (Python unit + C++ GTest + L0 integration)
 - L1: 9 tests passed (contract simulator path: pregame, compressed match, post-end, full assertion suite)
