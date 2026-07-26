@@ -59,7 +59,8 @@ public:
     /// True after acceptance has been confirmed via on_radar_info().
     bool accepted() const;
 
-    /// Reset all state back to idle.
+    uint8_t next_radar_cmd();
+    uint8_t radar_cmd() const;
     void reset();
 
     /// Returns true if the transaction has been pending longer than the deadline.

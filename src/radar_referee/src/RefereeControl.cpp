@@ -749,16 +749,16 @@ void RefereeControl::sendVul()
     {
         _logger.WARNING("vul opp " + std::to_string(_vulnerableOpp));
         robot_interaction_data.sender_id = _self_ID;
-        robot_interaction_data.user_data[0] = ++radar_cmd.radar_cmd;
-        _logger.WARNING("radar_cmd.radar_cmd: " + std::to_string(radar_cmd.radar_cmd));
+        robot_interaction_data.user_data[0] = _jamTx.next_radar_cmd();
+        _logger.WARNING("radar_cmd: " + std::to_string(_jamTx.radar_cmd()));
         _vulMutex = true;
     }
     else if (_vulnerableOpp > 0 && !_isVulnerable && _vulMutex)
     {
         _logger.WARNING("already send vul but no response");
         robot_interaction_data.sender_id = _self_ID;
-        robot_interaction_data.user_data[0] = radar_cmd.radar_cmd;
-        _logger.WARNING("radar_cmd.radar_cmd: " + std::to_string(radar_cmd.radar_cmd));
+        robot_interaction_data.user_data[0] = _jamTx.radar_cmd();
+        _logger.WARNING("radar_cmd: " + std::to_string(_jamTx.radar_cmd()));
     }
     else
     {

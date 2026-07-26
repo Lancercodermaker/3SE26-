@@ -93,6 +93,16 @@ bool JamKeyTransaction::accepted() const
     return accepted_;
 }
 
+uint8_t JamKeyTransaction::next_radar_cmd()
+{
+    return ++radar_cmd_;
+}
+
+uint8_t JamKeyTransaction::radar_cmd() const
+{
+    return radar_cmd_;
+}
+
 void JamKeyTransaction::reset()
 {
     has_pending_ = false;

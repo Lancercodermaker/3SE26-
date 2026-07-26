@@ -263,3 +263,51 @@ TEST(JamKeyTransactionTest, on_radar_info_before_send_returns_false)
     EXPECT_FALSE(result);
     EXPECT_FALSE(tx.accepted());
 }
+
+TEST(JamKeyTransactionTest, radar_cmd_monotonic_across_multiple_begin)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    auto out1 = tx.begin(LEVEL1, "fcYqTC", t0);
+    ASSERT_TRUE(out1.has_value());
+    uint8_t first = out1->radar_cmd;
+
+    auto out2 = tx.begin(LEVEL2, "abcd12", t0 + std::chrono::seconds(11));
+    ASSERT_TRUE(out2.has_value());
+    uint8_t second = out2->radar_cmd;
+
+    EXPECT_EQ(second, static_cast<uint8_t>(first + 1));
+}
+
+TEST(JamKeyTransactionTest, radar_cmd_not_reset_by_reset)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    auto out1 = tx.begin(LEVEL1, "fcYqTC", t0);
+    ASSERT_TRUE(out1.has_value());
+    uint8_t before = out1->radar_cmd;
+
+    tx.reset();
+
+    auto out2 = tx.begin(LEVEL2, "abcd12", t0 + std::chrono::seconds(11));
+    ASSERT_TRUE(out2.has_value());
+    uint8_t after = out2->radar_cmd;
+
+    EXPECT_EQ(after, static_cast<uint8_t>(before + 1));
+}
+
+TEST(JamKeyTransactionTest, radar_cmd_overflow)
+{
+    JamKeyTransaction tx;
+    TimePoint t0 = Clock::now();
+
+    for (int i = 0; i < 255; ++i) {
+        tx.begin(LEVEL1, "fcYqTC", t0 + std::chrono::seconds(i * 11));
+    }
+
+    auto out = tx.begin(LEVEL1, "abcd12", t0 + std::chrono::seconds(255 * 11));
+    ASSERT_TRUE(out.has_value());
+    EXPECT_EQ(out->radar_cmd, 0);
+}
