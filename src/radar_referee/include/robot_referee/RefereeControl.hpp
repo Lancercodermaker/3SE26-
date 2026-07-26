@@ -85,6 +85,7 @@ private:
     boost::asio::io_context _io;
     SerialPort _sp;
     mutable std::mutex _sp_mutex;
+    FrameStreamParser _frameParser;
 
     std::vector<std::string> _warningPosition =
     {"飞坡", "环高", "打符", "吊射"};

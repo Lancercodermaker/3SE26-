@@ -205,3 +205,26 @@ TEST(FrameStreamParserTest, crc16_corrupted_with_0xA5_in_payload)
     // Parser must not extract a false frame triggered by the payload 0xA5
     EXPECT_TRUE(result.empty());
 }
+
+TEST(FrameStreamParserTest, cross_boundary_frame)
+{
+    FrameStreamParser parser;
+    auto valid_frame = build_valid_frame(3, 0x0001);
+
+    std::size_t split_point = valid_frame.size() / 2;
+    std::vector<uint8_t> first_half(valid_frame.begin(),
+                                     valid_frame.begin() + split_point);
+    std::vector<uint8_t> second_half(valid_frame.begin() + split_point,
+                                      valid_frame.end());
+
+    auto result1 = parser.push(first_half);
+    EXPECT_TRUE(result1.empty());
+    EXPECT_EQ(parser.buffered_bytes(), split_point);
+
+    auto result2 = parser.push(second_half);
+    EXPECT_EQ(result2.size(), 1U);
+    if (result2.size() == 1U) {
+        EXPECT_EQ(result2.at(0), valid_frame);
+    }
+    EXPECT_EQ(parser.buffered_bytes(), 0U);
+}

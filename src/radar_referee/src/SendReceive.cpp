@@ -83,7 +83,7 @@ bool setupSerialPortWithRetry(SerialPort &sp, const std::string& port,
 }
 
 
-std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& sp_mutex, size_t bufferSize, int timeout_ms)
+std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& sp_mutex, FrameStreamParser& parser, size_t bufferSize, int timeout_ms)
 {
     std::lock_guard<std::mutex> lock(sp_mutex);
     auto start = std::chrono::steady_clock::now();
@@ -123,8 +123,6 @@ std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& s
 
     bytesBatch.resize(bytesRead);
 
-    // Route through FrameStreamParser for CRC-validated frame extraction
-    FrameStreamParser parser;
     return parser.push(bytesBatch);
 }
 

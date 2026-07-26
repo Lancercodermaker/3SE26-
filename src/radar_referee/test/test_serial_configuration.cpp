@@ -178,6 +178,7 @@ TEST(SerialConfigurationTest, syncToFrameStartWithClosedPort)
     boost::asio::serial_port sp(io);
     std::mutex sp_mutex;
 
-    auto result = syncToFrameStart(sp, sp_mutex, 128, 10);
+    FrameStreamParser parser;
+    auto result = syncToFrameStart(sp, sp_mutex, parser, 128, 10);
     EXPECT_TRUE(result.empty());
 }

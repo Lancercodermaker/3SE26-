@@ -12,6 +12,7 @@
 #include <cstring>
 #include "robot_referee/RefereeProtocol.hpp"
 #include "robot_referee/CRC.hpp"
+#include "robot_referee/FrameStreamParser.hpp"
 
 /*
 <================该文件用于===================>
@@ -100,7 +101,7 @@ bool setupSerialPortWithRetry(SerialPort &sp, const std::string& port,
 * @param timeout_ms 超时时间，以毫秒为单位，默认值为100毫秒
 * @return std::vector<std::vector<uint8_t>>(buffer, buffer ……)
 */
-std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& sp_mutex, size_t bufferSize=128, int timeout_ms = 100);
+std::vector<std::vector<uint8_t>> syncToFrameStart(SerialPort &sp, std::mutex& sp_mutex, FrameStreamParser& parser, size_t bufferSize=128, int timeout_ms = 100);
 
 /**
 * @brief 辅助函数，解析产生 cmd_id 和 dataLength

@@ -345,6 +345,7 @@ void RefereeControl::refereeInit()
     _key_mutable = true;
     outpost_alive = true;
     _init_locked = false;
+    this->_frameParser.reset();
     std::cout << "refereeInit" << std::endl;
     _logger.INFO("refereeInit");
 
@@ -391,7 +392,7 @@ void RefereeControl::mapPolygonInit()
 bool RefereeControl::getCommand()
 {
     this->_frameBuffer.clear();
-    this->_frameBuffer = syncToFrameStart(this->_sp, this->_sp_mutex);
+    this->_frameBuffer = syncToFrameStart(this->_sp, this->_sp_mutex, this->_frameParser);
     return !this->_frameBuffer.empty();
 }
 
