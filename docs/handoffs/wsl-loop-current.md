@@ -369,13 +369,51 @@ RECORDING_MANIFEST=/mnt/e/录波/manifest.json tools/wsl/closed_loop.sh run-suit
 
 - `launch_testing_ros` pytest plugin causes ROS2 Fast-DDS shared memory / domain interaction flakiness when `test_live_protocol_slice.py` tests run in grouped pytest collections with other files. The plugin is not required for these tests (they use raw `subprocess.Popen`, not ROS2 launch files). Workaround: disable the plugin with `-p no:launch_testing_ros_pytest_entrypoint` when running the L2 suite. This is an environment issue, not a code bug.
 
-#### Next command (Task 4)
+### Task 4 completion (2026-07-25)
 
-Build L3 manifest from `E:\录波\` and run real recording validation:
+- Commit: `9af2034` — `Task 4: L3 recording suite + manifest validation`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### L3 recording suite results
+
+- **32 contract tests**: ALL PASS (`test_recording_evidence_contract.py`)
+  - `TestConfirmedOracleIsStrongAssertion` (3 tests) ✅
+  - `TestCandidateSamplesAreDiagnosticOnly` (2 tests) ✅
+  - `TestContextNegativeAllowsDecodeZeroJamCode` (2 tests) ✅
+  - `TestFaultSamplesRequireSafeFailureReason` (2 tests) ✅
+  - `TestRejectMissingRecordingFile` (2 tests) ✅
+  - `TestRejectWrongHashRenamedFile` (2 tests) ✅
+  - `TestRejectAmbiguousClassification` (3 tests) ✅
+  - `TestManifestHashVerifiedBeforeReplay` (2 tests) ✅
+  - `TestPathConversion` (5 tests) ✅
+  - `TestRecordingHashCache` (4 tests) ✅
+  - `TestManifestLoading` (5 tests) ✅
+- **17 recording validations**: ALL PASS (0 failed, 0 skipped)
+  - 3 `confirmed_oracle` (`RX_BLUE_ganrao_1/2/3`) ✅
+  - 1 `candidate` (`raw_data_1_本场己方为红方\raw_data.bin`) ✅
+  - 2 `context_negative` (`RX_BLUE`, `RX_BLUE (2)`) ✅
+  - 11 `fault` (all others) ✅
+
+#### Artifacts added
+
+- `tools/build_l3_manifest.py`: SHA-256 + four-class manifest builder for `E:\录波\`
+- `tools/verify_manifest.py`: quick manifest loader/dumper for validation
+- `E:\录波\manifest.json`: 17 entries with SHA-256, classification, size, mtime
+
+#### Fixes applied
+
+- `tools/wsl/closed_loop.sh`: Removed Windows CRLF line endings that caused `/usr/bin/env: 'bash\r': No such file or directory` in WSL
+
+#### Residual risk
+
+- The current L3 suite validates manifest schema, hashes, and evidence contracts, but does not actually decode recordings through the receiver to verify `fcYqTc` extraction. Full decode validation requires receiver integration with the manifest runner (future enhancement).
+- `launch_testing_ros` pytest plugin flakiness remains; use `-p no:launch_testing_ros_pytest_entrypoint` for L2 suite.
+
+#### Next command (Task 5)
+
+Backfill commit SHAs and verify handoff completeness:
 ```bash
-# Windows: verify recording files exist
-ls /mnt/e/录波/
-
-# WSL: run L3 suite with manifest
-RECORDING_MANIFEST=/mnt/e/录波/manifest.json tools/wsl/closed_loop.sh run-suite L3
+git log --oneline codex/wsl-protocol-integration
+# Compare with handoff recorded SHAs; update any missing Task 5-12 entries
 ```
