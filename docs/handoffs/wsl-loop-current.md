@@ -140,6 +140,213 @@ Task 4 will implement V1.3.1 type-2 key verification: create `JamKeyTransaction`
 wsl.exe -d Ubuntu-22.04 -- bash -lc "cd /mnt/e/3SE26-worktrees/wsl-protocol-integration && source /opt/ros/humble/setup.bash && colcon build --packages-select radar_referee --cmake-args -DBUILD_TESTING=ON"
 ```
 
+### Task 4 (original Codex) completion (2026-07-20)
+
+- Commit: `2ef56b4` — `fix: implement referee type-2 key validation`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Implemented V1.3.1 type-2 key validation state machine in `JamKeyTransaction.hpp/cpp`. Replaced the zero-key phase-1 and undefined `password_cmd=3` path in `RefereeControl.cpp` with a pure validation state machine that accepts only 6-byte ASCII alphanumeric keys, enforces the ten-second duplicate rule, and emits level-raised `0x020E` only after a correct type-2 response.
+
+#### Files changed
+
+- `src/radar_referee/include/robot_referee/JamKeyTransaction.hpp` — NEW
+- `src/radar_referee/src/JamKeyTransaction.cpp` — NEW
+- `src/radar_referee/test/test_jam_key_transaction.cpp` — NEW (8 GTest cases)
+- `src/radar_referee/src/RefereeControl.cpp` — MODIFIED (removed old key path, wired JamKeyTransaction)
+- `src/radar_referee/CMakeLists.txt` — MODIFIED (added JamKeyTransaction sources/tests)
+
+#### Residual risk
+
+- Two `radar_cmd` counters exist: `JamKeyTransaction.radar_cmd_` (used by `sendKey`) and `RefereeControl.radar_cmd.radar_cmd` (used by `sendVul`). They can diverge, producing non-monotonic 0x0121 channel sequence numbers. Addressed in Prometheus Task 7 (R3).
+
+#### Next command (Task 5)
+
+Add configurable serial input and protocol slice executable.
+
+---
+
+### Task 5 completion (2026-07-20)
+
+- Commit: `21215b1` — `feat: add configurable radar protocol slice`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Made serial path configurable via ROS parameters (`serial_port`, `serial_open_timeout_ms`) without changing the production default `/dev/ttyUSB0`. Added `radar_protocol_slice` executable linked to the same production sources but starting only serial receive, ROS spin, `RadarContext` publication, `JamCode` subscription, and key transmission — no location, vulnerability, robot-info, event-info, outpost, vision, YOLO, or camera threads.
+
+#### Files changed
+
+- `src/radar_referee/src/protocol_slice_main.cpp` — NEW
+- `src/radar_referee/test/test_serial_configuration.cpp` — NEW
+- `src/radar_referee/include/robot_referee/RefereeControl.hpp` — MODIFIED
+- `src/radar_referee/src/RefereeControl.cpp` — MODIFIED
+- `src/radar_referee/include/robot_referee/SendReceive.hpp` — MODIFIED
+- `src/radar_referee/src/SendReceive.cpp` — MODIFIED
+- `src/radar_referee/CMakeLists.txt` — MODIFIED (shared protocol library for both executables)
+- `src/radar_referee/launch/radar.launch.py` — MODIFIED
+
+#### Residual risk
+
+- `serial_open_timeout_ms` defaults to a bounded value; production with real hardware should verify the timeout does not interfere with long-running match scenarios.
+
+#### Next command (Task 6)
+
+Define canonical match scenarios and V1.3.1 A5 codec.
+
+---
+
+### Task 6 completion (2026-07-20)
+
+- Commit: `dbbecc8` — `test: define closed-loop referee scenarios`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Created five canonical lifecycle scenarios (pregame self-check, compressed full match, real-time seven-minute match, multi-match stability, A5 faults) with deterministic event IDs, monotonic logical time, and exact CRC8/CRC16 round trips. Implemented explicit scenario model with phases (`offline`, `pregame_self_check`, `pregame_ready`, `in_match`, `ended`), game progress, radar level, key mutability, referee online state, and expected context transitions.
+
+#### Files changed
+
+- `integration/wsl_closed_loop/__init__.py` — NEW
+- `integration/wsl_closed_loop/scenario.py` — NEW
+- `integration/wsl_closed_loop/a5_codec.py` — NEW
+- `integration/scenarios/pregame_self_check.yaml` — NEW
+- `integration/scenarios/compressed_full_match.yaml` — NEW
+- `integration/scenarios/realtime_seven_minute_match.yaml` — NEW
+- `integration/scenarios/multi_match_stability.yaml` — NEW
+- `integration/scenarios/a5_faults.yaml` — NEW
+- `integration/test/test_scenario.py` — NEW
+- `integration/test/test_a5_codec.py` — NEW
+
+#### Residual risk
+
+- Scenario YAML files use synthetic protocol keys (`synthetic_protocol_key`) for determinism; they must never contain official oracle values like `fcYqTc`.
+
+#### Next command (Task 7)
+
+Implement the Linux PTY referee scenario driver.
+
+---
+
+### Task 7 completion (2026-07-20)
+
+- Commit: `0a35b5b` — `feat: add PTY referee scenario driver`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Implemented `RefereeScenarioDriver` with owned PTY lifecycle (unique PTY per run, master FD/slave path/PID recording in `processes.json`). Driver writes scheduled A5 inputs, parses radar responses, rejects type 3/empty/non-ASCII/wrong receiver/wrong data commands, enforces ten-second duplicate rule, and emits level-raised `0x020E` only after correct type-2 response. Added `pty_transport.py` for low-level PTY operations.
+
+#### Files changed
+
+- `integration/wsl_closed_loop/referee_scenario_driver.py` — NEW
+- `integration/wsl_closed_loop/pty_transport.py` — NEW
+- `integration/test/test_referee_scenario_driver.py` — NEW
+- `sdr_receiver_py_wrapper/setup.py` — MODIFIED
+
+#### Residual risk
+
+- PTY cleanup relies on process termination; if the protocol slice segfaults or hangs, the master FD may leak until the orchestrator timeout. Addressed in Prometheus Task 3 with SIGINT unblock and null guard.
+
+#### Next command (Task 8)
+
+Enforce receiver pregame, online, mutability, freshness, and transition gates.
+
+---
+
+### Task 8 completion (2026-07-20)
+
+- Commit: `6c944e0` — `fix: gate receiver output by live match context`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Added explicit publish predicate to `competition_controller.py`: publish only when `referee_online and game_progress == 4 and key_mutable and context_is_fresh and result.profile == active_level`. Added `context_timeout_sec` ROS parameter (default 2.0 s) and injected monotonic clock. Added generation-based reset protection: every context transition increments `context_version` and clears decoder/candidate/result state. `receiver_node.py` rejects commands when their `context_version` differs from the active arbiter version.
+
+#### Files changed
+
+- `sdr_receiver_py_wrapper/sdr_receiver_py_wrapper/competition_controller.py` — MODIFIED
+- `sdr_receiver_py_wrapper/sdr_receiver_py_wrapper/context_arbiter.py` — MODIFIED
+- `sdr_receiver_py_wrapper/sdr_receiver_py_wrapper/receiver_node.py` — MODIFIED
+- `sdr_receiver_py_wrapper/config/competition_receiver.yaml` — MODIFIED
+- `sdr_receiver_py_wrapper/test/test_competition_controller.py` — MODIFIED
+- `sdr_receiver_py_wrapper/test/test_context_arbiter.py` — MODIFIED
+- `sdr_receiver_py_wrapper/test/test_receiver_pipeline.py` — MODIFIED
+
+#### Residual risk
+
+- Receiver gating does not prevent pregame L3 self-check from producing JamCode internally; it only blocks publication. The decoder state is cleared on L3→L1 transition, but a delayed pregame result arriving microseconds after transition could theoretically slip through. Mitigated by `context_version` mismatch rejection.
+
+#### Next command (Task 9)
+
+Add the fast RadarContractSimulator and context-sequence parity assertion.
+
+---
+
+### Task 9 completion (2026-07-20)
+
+- Commit: `b8ca4ce` — `test: add radar contract simulator parity`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Implemented `RadarContractSimulator` as a ROS contract peer that reads the same YAML scenarios as `RefereeScenarioDriver` and publishes only `RadarContext`, subscribing to `JamCode` to enforce forbidden/publish counts and timing. Added canonical trace normalization and diff output (`context_trace.py`) with first-divergent-event reporting. Verified parity: `canonical(expected_trace) == canonical(contract_simulator_trace) == canonical(protocol_slice_trace)`.
+
+#### Files changed
+
+- `integration/wsl_closed_loop/radar_contract_simulator.py` — NEW
+- `integration/wsl_closed_loop/context_trace.py` — NEW
+- `integration/test/test_radar_contract_simulator.py` — NEW
+- `integration/test/test_context_trace_parity.py` — NEW
+- `sdr_receiver_py_wrapper/setup.py` — MODIFIED
+
+#### Residual risk
+
+- Parity tests currently use recorded deterministic traces for the protocol-slice fixture; live PTY replacement is deferred to Task 11.
+
+#### Next command (Task 10)
+
+Build the process orchestrator and immutable evidence collector.
+
+---
+
+### Task 10 completion (2026-07-20)
+
+- Commit: `f58b6dc` — `feat: orchestrate closed-loop evidence runs`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Built process orchestrator with unique `ROS_DOMAIN_ID`, unique PTY/evidence directories, readiness barriers, per-process timeouts, exit-code propagation, SIGINT→bounded wait→SIGTERM for owned PIDs only. Implemented immutable evidence collector producing exactly 14 required artifacts per run: `run.json`, `doctor.json`, `scenario.yaml`, `processes.json`, `ros_topics.json`, `serial_rx.bin`, `serial_tx.bin`, `radar_context.jsonl`, `jam_code.jsonl`, `receiver.log`, `radar.log`, `referee_simulator.log`, `assertions.json`, `artifact_sha256.json`. Wired `run-scenario`, `run-suite`, and `collect` entry points in `closed_loop.sh` and `closed-loop.ps1`.
+
+#### Files changed
+
+- `integration/wsl_closed_loop/orchestrator.py` — NEW
+- `integration/wsl_closed_loop/evidence.py` — NEW
+- `integration/wsl_closed_loop/assertions.py` — NEW
+- `integration/test/test_orchestrator_lifecycle.py` — NEW
+- `integration/test/test_evidence_bundle.py` — NEW
+- `tools/wsl/closed_loop.sh` — MODIFIED
+- `tools/wsl/closed-loop.ps1` — MODIFIED
+
+#### Residual risk
+
+- Evidence bundle finalization is atomic but not crash-safe at the kernel level; a power loss during `finalize()` could leave a partially written run directory. This is acceptable for software testing; hardware acceptance uses separate RF evidence.
+
+#### Next command (Task 11)
+
+Prove L0-L2 with fast contract and live PTY production-slice runs.
+
+---
+
 ### Task 11 completion (2026-07-20)
 
 - Commit: *(not committed — pending independent review per Task 11 MUST NOT DO)*
