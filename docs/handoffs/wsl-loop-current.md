@@ -618,10 +618,35 @@ RECORDING_MANIFEST=/mnt/e/录波/manifest.json tools/wsl/closed_loop.sh run-suit
 - The current L3 suite validates manifest schema, hashes, and evidence contracts, but does not actually decode recordings through the receiver to verify `fcYqTc` extraction. Full decode validation requires receiver integration with the manifest runner (future enhancement).
 - `launch_testing_ros` pytest plugin flakiness remains; use `-p no:launch_testing_ros_pytest_entrypoint` for L2 suite.
 
-#### Next command (Task 5)
+### Task 6 (Prometheus B1) completion (2026-07-26)
 
-Backfill commit SHAs and verify handoff completeness:
-```bash
-git log --oneline codex/wsl-protocol-integration
-# Compare with handoff recorded SHAs; update any missing Task 5-12 entries
-```
+- Commit: `41d713b` — `fix: persist FrameStreamParser across serial reads (B1)`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Addressed residual risk from Task 3: `syncToFrameStart()` used a local `FrameStreamParser` instance, losing partial frames that span read boundaries. Made `FrameStreamParser` a persistent member of `RefereeControl`, updated `syncToFrameStart()` to accept the parser by reference, and added `reset()` in `refereeInit()` on match transitions.
+
+#### Changes
+
+- `src/radar_referee/include/robot_referee/RefereeControl.hpp`: Added `FrameStreamParser _frameParser;` member
+- `src/radar_referee/include/robot_referee/SendReceive.hpp`: Added `FrameStreamParser&` parameter to `syncToFrameStart()`; added `#include "robot_referee/FrameStreamParser.hpp"`
+- `src/radar_referee/src/SendReceive.cpp`: Use passed parser reference instead of local instance
+- `src/radar_referee/src/RefereeControl.cpp`: Pass `_frameParser` to `syncToFrameStart()`; reset parser in `refereeInit()`
+- `src/radar_referee/test/test_frame_stream_parser.cpp`: Added `cross_boundary_frame` test (split frame across two `push()` calls)
+- `src/radar_referee/test/test_serial_configuration.cpp`: Updated `syncToFrameStartWithClosedPort` for new signature
+
+#### Test results
+
+- FrameStreamParser: **9/9 passed** (including new `cross_boundary_frame`)
+- Full radar_referee C++ suite: **91 tests, 0 failures**
+- Receiver baseline: **810 passed, 11 skipped** (no regression)
+
+#### Residual risk
+
+- None specific to this fix. The parser now correctly preserves state across serial reads.
+
+#### Next command (Task 7)
+
+Merge the two `radar_cmd` counters (`JamKeyTransaction.radar_cmd_` and `RefereeControl.radar_cmd.radar_cmd`) to ensure 0x0121 channel sequence numbers are monotonic per match. TDD first: add tests covering `sendKey`+`sendVul` alternating calls, cross-`reset()` behavior, and uint8 overflow.
