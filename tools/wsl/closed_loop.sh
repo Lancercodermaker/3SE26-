@@ -201,100 +201,17 @@ _run_orchestrated_loop() {
   local ros_id="$3"
   local timeout="$4"
 
-  local receiver_cmd="python3 -m sdr_receiver_py_wrapper.receiver_node"
-  local radar_cmd="${INSTALL_DIR}/lib/radar_referee/radar_protocol_slice"
-  local driver_cmd="python3 ${INTEGRATION_DIR}/wsl_closed_loop/referee_scenario_driver.py"
-
   echo "=== Orchestrator: launching three-node closed loop ==="
   echo "  scenario:     ${scenario}"
   echo "  run_dir:      ${run_dir}"
   echo "  ros_domain_id: ${ros_id}"
   echo "  timeout:      ${timeout}s"
 
-  python3 -c "
-import sys
-from pathlib import Path
-sys.path.insert(0, '${INTEGRATION_DIR}')
-
-from integration.wsl_closed_loop.orchestrator import Orchestrator, ProcessSpec
-from integration.wsl_closed_loop.evidence import EvidenceBundle
-from integration.wsl_closed_loop.scenario import Scenario
-
-run_dir = Path('${run_dir}')
-ros_id = ${ros_id}
-scenario_path = Path('${scenario}')
-timeout_sec = ${timeout}
-
-# Create orchestrator
-orch = Orchestrator(run_dir, ros_id)
-
-# Node 1: receiver_node (Python ROS2 node)
-orch.add_process(ProcessSpec(
-    command=['python3', '-m', 'sdr_receiver_py_wrapper.receiver_node'],
-    cwd=Path('${REPO_ROOT}'),
-    env={'ROS_DOMAIN_ID': str(ros_id)},
-    label='receiver',
-    timeout_sec=float(timeout_sec),
-))
-
-# Node 2: radar_protocol_slice (C++ binary)
-orch.add_process(ProcessSpec(
-    command=['${INSTALL_DIR}/lib/radar_referee/radar_protocol_slice'],
-    cwd=Path('${REPO_ROOT}'),
-    env={'ROS_DOMAIN_ID': str(ros_id)},
-    label='radar',
-    timeout_sec=float(timeout_sec),
-))
-
-# Node 3: referee_scenario_driver (Python, standalone via __main__)
-orch.add_process(ProcessSpec(
-    command=[
-        'python3',
-        '${INTEGRATION_DIR}/wsl_closed_loop/referee_scenario_driver.py',
-        '--scenario', str(scenario_path),
-        '--pty-device', '/dev/pts/0',  # placeholder — real run needs PTY plumbing
-        '--ros-domain-id', str(ros_id),
-    ],
-    cwd=Path('${REPO_ROOT}'),
-    env={'ROS_DOMAIN_ID': str(ros_id)},
-    label='referee_simulator',
-    timeout_sec=float(timeout_sec),
-))
-
-# Start all processes
-print('Starting all three nodes...')
-ok = orch.start_all()
-if not ok:
-    print('ERROR: Failed to start one or more nodes', file=sys.stderr)
-    orch.stop_all()
-    sys.exit(1)
-
-# Wait for completion
-print('Waiting for processes to complete...')
-results = orch.wait_all(timeout=timeout_sec)
-
-# Stop any remaining processes
-orch.stop_all()
-
-# Collect evidence
-bundle = EvidenceBundle(run_dir)
-bundle.write_run_metadata({
-    'run_id': run_dir.name,
-    'scenario': scenario_path.name,
-    'ros_domain_id': ros_id,
-})
-bundle.collect_scenario(scenario_path)
-bundle.collect_processes(orch.get_summary())
-
-# Finalize
-ok = bundle.finalize()
-if ok:
-    print('=== RUN PASSED ===')
-    sys.exit(0)
-else:
-    print('=== RUN INCOMPLETE ===')
-    sys.exit(2)
-"
+  python3 "${INTEGRATION_DIR}/wsl_closed_loop/run_live_orchestrator.py" \
+    "${scenario}" \
+    "${run_dir}" \
+    "${ros_id}" \
+    "${timeout}"
 }
 
 
@@ -523,6 +440,12 @@ case "$COMMAND" in
     if [ -z "$SCENARIO_PATH" ]; then
       echo "run-live requires a scenario YAML path" >&2
       _usage
+    fi
+
+    if [ -f "${REPO_ROOT}/install/setup.bash" ]; then
+      set +u
+      source "${REPO_ROOT}/install/setup.bash"
+      set -u
     fi
 
     ROS_DOMAIN_ID=$(_auto_ros_domain_id)
