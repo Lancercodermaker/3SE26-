@@ -338,3 +338,44 @@ After L3 recording files are available, validate them:
 ```bash
 RECORDING_MANIFEST=/mnt/e/录波/manifest.json tools/wsl/closed_loop.sh run-suite L3
 ```
+
+### Task 3 (Prometheus follow-up) completion (2026-07-25)
+
+- Commit: `46103d4` — `fix: guard publishMatchInfo null pointer + test L2 PTY binary path and SIGINT unblock`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Issues fixed
+
+1. **L2 PTY test binary path bug**: `test_live_protocol_slice.py` used bare `radar_protocol_slice` command name in WSL `bash -c` branch, but the binary is in `install/radar_referee/lib/radar_referee/` which is not on PATH after `source setup.bash`. Fixed by using discovered full path `_SLICE_BINARY` and correct ROS2 parameter syntax `--ros-args -p serial_port:={path}`.
+2. **SIGINT unblock for blocking serial read**: `boost::asio::serial_port::read_some()` blocks on PTY slave with no data; `cancel()` only interrupts async ops. Added `os.write(master_fd, b'\x00')` before SIGINT to unblock the read so `syncToFrameStart()` 100 ms timeout can expire and the command thread checks `rclcpp::ok()`.
+3. **Null pointer in `publishMatchInfo()`**: `_matchInfo_Pub` is only created when `_protocol_only` is false (full radar node). The protocol slice sets `_protocol_only=true`, so `_matchInfo_Pub` was null. `executeCommand()` unconditionally called `publishMatchInfo()` when processing 0x020E radar-info frames, causing SIGSEGV (-11). Added null guard at top of `publishMatchInfo()`.
+
+#### Test results
+
+- Receiver wrapper: `810 passed, 11 skipped`
+- C++ radar_referee: `91 tests, 0 errors, 0 failures, 0 skipped`
+- L2 PTY suite (8 tests): ALL PASS with `-p no:launch_testing_ros_pytest_entrypoint`
+  - `test_slice_starts_and_stops_cleanly` ✅
+  - `test_slice_receives_a5_frames` ✅
+  - `test_slice_sends_type2_key_response` ✅
+  - `test_slice_bounded_serial_failure` ✅
+  - `test_compressed_match_pty` ✅
+  - `test_compressed_match_pty_no_premature_send` ✅
+  - `test_contract_pty_parity` ✅
+  - `test_driver_rejects_empty_key` ✅
+
+#### Residual risk
+
+- `launch_testing_ros` pytest plugin causes ROS2 Fast-DDS shared memory / domain interaction flakiness when `test_live_protocol_slice.py` tests run in grouped pytest collections with other files. The plugin is not required for these tests (they use raw `subprocess.Popen`, not ROS2 launch files). Workaround: disable the plugin with `-p no:launch_testing_ros_pytest_entrypoint` when running the L2 suite. This is an environment issue, not a code bug.
+
+#### Next command (Task 4)
+
+Build L3 manifest from `E:\录波\` and run real recording validation:
+```bash
+# Windows: verify recording files exist
+ls /mnt/e/录波/
+
+# WSL: run L3 suite with manifest
+RECORDING_MANIFEST=/mnt/e/录波/manifest.json tools/wsl/closed_loop.sh run-suite L3
+```
