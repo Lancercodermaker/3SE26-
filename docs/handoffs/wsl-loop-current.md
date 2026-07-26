@@ -647,6 +647,48 @@ Addressed residual risk from Task 3: `syncToFrameStart()` used a local `FrameStr
 
 - None specific to this fix. The parser now correctly preserves state across serial reads.
 
-#### Next command (Task 7)
+### Task 7 (Prometheus R3) completion (2026-07-26)
 
-Merge the two `radar_cmd` counters (`JamKeyTransaction.radar_cmd_` and `RefereeControl.radar_cmd.radar_cmd`) to ensure 0x0121 channel sequence numbers are monotonic per match. TDD first: add tests covering `sendKey`+`sendVul` alternating calls, cross-`reset()` behavior, and uint8 overflow.
+- Commit: `e937606` — `fix: unify radar_cmd counter across sendKey and sendVul (R3)`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+#### Summary
+
+Merged the two divergent `radar_cmd` counters into a single source of truth in `JamKeyTransaction`. Previously `sendKey()` used `JamKeyTransaction.radar_cmd_` while `sendVul()` used `RefereeControl.radar_cmd.radar_cmd`, producing non-monotonic 0x0121 channel sequences (e.g., `1,2,1,3`) that violated V1.3.1 semantics.
+
+#### Changes
+
+- `src/radar_referee/include/robot_referee/JamKeyTransaction.hpp`: Added `next_radar_cmd()` (increment+return) and `radar_cmd()` (read-only) public methods
+- `src/radar_referee/src/JamKeyTransaction.cpp`: Implemented the two accessors
+- `src/radar_referee/src/RefereeControl.cpp`: Changed `sendVul()` to use `_jamTx.next_radar_cmd()` and `_jamTx.radar_cmd()` instead of the separate `radar_cmd.radar_cmd` member
+- `src/radar_referee/test/test_jam_key_transaction.cpp`: Added 3 TDD tests:
+  - `radar_cmd_monotonic_across_multiple_begin` — verifies `++` between calls
+  - `radar_cmd_not_reset_by_reset` — verifies counter survives `reset()`
+  - `radar_cmd_overflow` — verifies uint8 wrap to 0 after 255 increments
+
+#### Test results
+
+- JamKeyTransaction: **18/18 passed** (15 existing + 3 new)
+- Full radar_referee C++ suite: **91 tests, 0 failures**
+- Receiver baseline: **810 passed, 11 skipped** (no regression)
+
+#### Residual risk
+
+- None. The 0x0121 channel now has a single monotonic counter per match session.
+
+#### Next command (Final Verification Wave)
+
+Run F1–F6 to confirm all gates are green:
+```bash
+# F1: Full regression
+python -m pytest sdr_receiver_py_wrapper\test -q
+colcon test --packages-select radar_referee --event-handlers console_direct+
+wsl.exe -d Ubuntu-22.04 -- bash -lc "cd /mnt/e/3SE26-worktrees/wsl-protocol-integration && source /opt/ros/humble/setup.bash && python3 -m pytest integration/test -q -p no:launch_testing_ros_pytest_entrypoint"
+
+# F2: Decoupling guard
+git diff codex/pre-wsl-integration-snapshot-20260718...HEAD -- sdr_receiver_py_wrapper | rg "0x020E|0x0301|0x0121|/dev/pts"
+
+# F5: Commit cleanliness
+git status --short
+```
