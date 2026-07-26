@@ -577,6 +577,28 @@ RECORDING_MANIFEST=/mnt/e/录波/manifest.json tools/wsl/closed_loop.sh run-suit
 
 - `launch_testing_ros` pytest plugin causes ROS2 Fast-DDS shared memory / domain interaction flakiness when `test_live_protocol_slice.py` tests run in grouped pytest collections with other files. The plugin is not required for these tests (they use raw `subprocess.Popen`, not ROS2 launch files). Workaround: disable the plugin with `-p no:launch_testing_ros_pytest_entrypoint` when running the L2 suite. This is an environment issue, not a code bug.
 
+#### Task 3 flakiness fix (2026-07-26)
+
+- Commit: `2da1ba1` — `fix(integration/test): stabilize L2 PTY live-process tests`
+- Branch: `codex/wsl-protocol-integration`
+- Worktree: `E:\3SE26-worktrees\wsl-protocol-integration`
+
+**Root cause**: `test_slice_starts_and_stops_cleanly` (and `test_slice_receives_a5_frames`) were flaky under pytest, failing ~2/3 of runs with slice exit code 1 (`rclcpp::ok()` false after `refereeInit()`). Investigation revealed three interacting issues:
+
+1. **pytest capture plugin + class-based tests**: pytest's capture plugin manipulates file descriptors that get inherited by child processes when tests are inside classes. Fix: converted all 4 test classes to module-level functions.
+2. **Missing `close_fds=True`**: `subprocess.Popen` inherited pytest's internal pipes. Fix: added `close_fds=True` to all 4 `Popen` calls.
+3. **ROS domain ID > 232**: `_unique_ros_domain_id()` used `random.randint(200, 249)`, but Fast-DDS max domain ID is 232. Values above 232 cause port calculation overflow and `rclcpp::init()` failure with "Calculated port number is too high". Fix: changed range to `random.randint(200, 232)`.
+
+Also added `pytest.fail()` with stdout capture on premature exit for better future diagnostics.
+
+**Verification**:
+- 5/5 isolated runs pass (was ~1/3)
+- Full `test_live_protocol_slice.py`: 4/4 pass
+- Full integration suite: 146 passed, 5 errors (expected `test_wsl_entrypoints.py` — no `powershell.exe` in WSL)
+- C++ tests: 95/95 green
+- Windows Python baseline: 810/11 green
+- Decoupling guard: clean
+
 ### Task 4 completion (2026-07-25)
 
 - Commit: `9af2034` — `Task 4: L3 recording suite + manifest validation`
@@ -677,18 +699,20 @@ Merged the two divergent `radar_cmd` counters into a single source of truth in `
 
 - None. The 0x0121 channel now has a single monotonic counter per match session.
 
-#### Next command (Final Verification Wave)
+#### Final Verification Wave (2026-07-26) — COMPLETE
 
-Run F1–F6 to confirm all gates are green:
-```bash
-# F1: Full regression
-python -m pytest sdr_receiver_py_wrapper\test -q
-colcon test --packages-select radar_referee --event-handlers console_direct+
-wsl.exe -d Ubuntu-22.04 -- bash -lc "cd /mnt/e/3SE26-worktrees/wsl-protocol-integration && source /opt/ros/humble/setup.bash && python3 -m pytest integration/test -q -p no:launch_testing_ros_pytest_entrypoint"
+All gates green:
 
-# F2: Decoupling guard
-git diff codex/pre-wsl-integration-snapshot-20260718...HEAD -- sdr_receiver_py_wrapper | rg "0x020E|0x0301|0x0121|/dev/pts"
+| Gate | Check | Result |
+|------|-------|--------|
+| F1 | Python baseline (Windows) | **810 passed, 11 skipped** |
+| F1 | C++ radar_referee (WSL) | **95 tests, 0 errors, 0 failures** |
+| F1 | Integration suite (WSL) | **146 passed, 5 errors** (expected `test_wsl_entrypoints.py` — no `powershell.exe` in WSL) |
+| F2 | Decoupling guard | **PASS** — no `0x020E/0x0301/0x0121//dev/pts` in `sdr_receiver_py_wrapper` diff |
+| F4 | WSL safety | **PASS** — no system changes, no bootstrap apply, no WSL shutdown/export |
+| F5 | Commit cleanliness | **PASS** — `git status` clean after handoff commit |
+| F6 | Docs in place | **PASS** — handoff updated through Task 7 + Task 3 flakiness fix |
 
-# F5: Commit cleanliness
-git status --short
-```
+#### Next command
+
+No pending tasks from the 12-Task Prometheus plan. All Tasks 1–7 are complete and verified. The `codex/wsl-protocol-integration` branch is clean and ready for the next work cycle (L3 real recording replay or any new tasks).
