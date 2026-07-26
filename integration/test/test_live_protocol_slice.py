@@ -134,314 +134,309 @@ def _extract_frames(buffer: bytes):
 
 
 def _unique_ros_domain_id() -> int:
-    """Generate a unique ROS domain ID from 200-249 (reserved for test range)."""
+    """Generate a unique ROS domain ID from 200-232 (Fast-DDS max is 232)."""
     import random
 
-    return random.randint(200, 249)
+    return random.randint(200, 232)
 
 
 # ── Tests ──────────────────────────────────────────────────────────────────
 
 
-class TestSliceStartsAndStopsCleanly:
-    """Launch slice with PTY serial path, verify it starts and stops cleanly."""
+@_binary_skip
+def test_slice_starts_and_stops_cleanly():
+    """Launch radar_protocol_slice with a PTY slave path.
 
-    @_binary_skip
-    def test_slice_starts_and_stops_cleanly(self, tmp_path):
-        """Launch radar_protocol_slice with a PTY slave path.
+    Verify:
+      - Process starts successfully (Popen with no immediate crash)
+      - Process stops cleanly via SIGINT
+      - Exit code is 0 (or SIGINT-terminated cleanly)
+    """
+    master_fd, slave_fd = _open_pty_pair()
+    slave_path = os.ttyname(slave_fd)
+    ros_id = _unique_ros_domain_id()
 
-        Verify:
-          - Process starts successfully (Popen with no immediate crash)
-          - Process stops cleanly via SIGINT
-          - Exit code is 0 (or SIGINT-terminated cleanly)
-        """
-        master_fd, slave_fd = _open_pty_pair()
-        slave_path = os.ttyname(slave_fd)
-        ros_id = _unique_ros_domain_id()
+    env = os.environ.copy()
+    env["ROS_DOMAIN_ID"] = str(ros_id)
+    # Source ROS2 if available
+    ros_setup = Path("/opt/ros/humble/setup.bash")
+    cmd: list[str]
+    if ros_setup.is_file():
+        cmd = [
+            "bash", "-c",
+            f"source {ros_setup} && "
+            f"source {INSTALL_DIR}/setup.bash && "
+            f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
+        ]
+    else:
+        cmd = [
+            str(_SLICE_BINARY),
+            "--serial-path", slave_path,
+        ]
 
-        env = os.environ.copy()
-        env["ROS_DOMAIN_ID"] = str(ros_id)
-        # Source ROS2 if available
-        ros_setup = Path("/opt/ros/humble/setup.bash")
-        cmd: list[str]
-        if ros_setup.is_file():
-            cmd = [
-                "bash", "-c",
-                f"source {ros_setup} && "
-                f"source {INSTALL_DIR}/setup.bash && "
-                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
-            ]
-        else:
-            cmd = [
-                str(_SLICE_BINARY),
-                "--serial-path", slave_path,
-            ]
-
-        proc = None
-        try:
-            proc = subprocess.Popen(
-                cmd,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-            )
-
-            # Wait for startup (short delay to let ROS init)
-            time.sleep(3.0)
-
-            # Process should still be running
-            assert proc.poll() is None, (
-                f"Slice process exited prematurely with code {proc.returncode}"
-            )
-
-            # Send SIGINT for graceful shutdown
-            # Write a byte to unblock the PTY read so syncToFrameStart
-            # can time out and the command thread can check rclcpp::ok().
-            os.write(master_fd, b'\x00')
-            proc.send_signal(signal.SIGINT)
-
-            try:
-                stdout, _ = proc.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                stdout, _ = proc.communicate()
-
-            # Clean exit or SIGINT (exit 0 or -2 for SIGINT)
-            assert proc.returncode in (0, -signal.SIGINT, -2), (
-                f"Slice exited with unexpected code {proc.returncode}; "
-                f"stdout: {stdout.decode('utf-8', errors='replace')[-500:]}"
-            )
-
-        finally:
-            if proc is not None and proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=5)
-            os.close(slave_fd)
-            os.close(master_fd)
-
-
-class TestSliceReceivesA5Frames:
-    """Feed game-state frames via PTY, verify slice receives them."""
-
-    @_binary_skip
-    def test_slice_receives_a5_frames(self, tmp_path):
-        """Write a valid 0x0001 game-state frame to the PTY master.
-
-        The slice should read it via the slave and process it without
-        crashing (frame-level verification is done by the PTY driver tests).
-        """
-        from integration.wsl_closed_loop.a5_codec import encode_game_state
-
-        master_fd, slave_fd = _open_pty_pair()
-        slave_path = os.ttyname(slave_fd)
-        ros_id = _unique_ros_domain_id()
-
-        env = os.environ.copy()
-        env["ROS_DOMAIN_ID"] = str(ros_id)
-        ros_setup = Path("/opt/ros/humble/setup.bash")
-
-        if ros_setup.is_file():
-            cmd = [
-                "bash", "-c",
-                f"source {ros_setup} && "
-                f"source {INSTALL_DIR}/setup.bash && "
-                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
-            ]
-        else:
-            cmd = [str(_SLICE_BINARY), "--serial-path", slave_path]
-
-        proc = None
-        try:
-            proc = subprocess.Popen(
-                cmd,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-            )
-
-            time.sleep(3.0)
-            assert proc.poll() is None, "Slice process exited prematurely"
-
-            # Build and send a game-state frame
-            gs_frame = encode_game_state({
-                "game_progress": 4,
-                "stage_remain_time": 300,
-                "sync_timestamp": 0,
-            })
-            os.write(master_fd, gs_frame)
-            time.sleep(0.5)
-
-            # Process should still be alive (didn't crash on frame)
-            assert proc.poll() is None, (
-                f"Slice crashed after receiving game-state frame; "
-                f"code={proc.returncode}"
-            )
-
-            proc.send_signal(signal.SIGINT)
-            try:
-                proc.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.communicate()
-
-        finally:
-            if proc is not None and proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=5)
-            os.close(slave_fd)
-            os.close(master_fd)
-
-
-class TestSliceSendsType2KeyResponse:
-    """Feed a JamCode, verify slice sends type-2 0x0301/0x0121 frame."""
-
-    @_binary_skip
-    def test_slice_sends_type2_key_response(self, tmp_path):
-        """Write a radar-info frame that enables key_mutable.
-
-        The slice should eventually write a type-2 0x0301 response to
-        the PTY (when key decoding is triggered). This test verifies
-        the output path exists.
-        """
-        from integration.wsl_closed_loop.a5_codec import (
-            ROBOT_INTERACTION_CMD_ID,
-            encode_radar_info_0x020e,
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            close_fds=True,
         )
 
-        master_fd, slave_fd = _open_pty_pair()
-        slave_path = os.ttyname(slave_fd)
-        ros_id = _unique_ros_domain_id()
+        # Wait for startup (short delay to let ROS init)
+        time.sleep(3.0)
 
-        env = os.environ.copy()
-        env["ROS_DOMAIN_ID"] = str(ros_id)
-        ros_setup = Path("/opt/ros/humble/setup.bash")
+        # Process should still be running
+        if proc.poll() is not None:
+            stdout, _ = proc.communicate(timeout=5)
+            pytest.fail(
+                f"Slice process exited prematurely with code {proc.returncode}; "
+                f"stdout: {stdout.decode('utf-8', errors='replace')[-1000:]}"
+            )
 
-        if ros_setup.is_file():
-            cmd = [
-                "bash", "-c",
-                f"source {ros_setup} && "
-                f"source {INSTALL_DIR}/setup.bash && "
-                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
-            ]
-        else:
-            cmd = [str(_SLICE_BINARY), "--serial-path", slave_path]
+        # Send SIGINT for graceful shutdown
+        # Write a byte to unblock the PTY read so syncToFrameStart
+        # can time out and the command thread can check rclcpp::ok().
+        os.write(master_fd, b'\x00')
+        proc.send_signal(signal.SIGINT)
 
-        proc = None
         try:
-            proc = subprocess.Popen(
-                cmd,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-            )
+            stdout, _ = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            stdout, _ = proc.communicate()
 
-            time.sleep(3.0)
-            assert proc.poll() is None, "Slice process exited prematurely"
+        # Clean exit or SIGINT (exit 0 or -2 for SIGINT)
+        assert proc.returncode in (0, -signal.SIGINT, -2), (
+            f"Slice exited with unexpected code {proc.returncode}; "
+            f"stdout: {stdout.decode('utf-8', errors='replace')[-500:]}"
+        )
 
-            # Send radar-info frame with key_mutable=True (L1)
-            radar_frame = encode_radar_info_0x020e(level=1, key_mutable=True)
-            os.write(master_fd, radar_frame)
-            time.sleep(0.5)
-
-            # The slice may or may not emit 0x0301 frames depending on
-            # whether key decoding is active. The core assertion is that
-            # the slice doesn't crash and the output path works.
-            output = _read_all_nonblocking(master_fd, timeout_ms=1000)
-            frames = _extract_frames(output)
-
-            # Count 0x0301 frames (if any are produced)
-            robot_frames = []
-            for f in frames:
-                try:
-                    cmd_id = struct.unpack("<H", f[5:7])[0]
-                except (struct.error, IndexError):
-                    continue
-                if cmd_id == ROBOT_INTERACTION_CMD_ID:
-                    robot_frames.append(f)
-
-            # Not requiring frames to be produced (depends on full key decode
-            # pipeline), but verifying the output path exists and didn't crash
-            assert proc.poll() is None, (
-                f"Slice crashed; code={proc.returncode}"
-            )
-
-            proc.send_signal(signal.SIGINT)
-            try:
-                proc.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.communicate()
-
-        finally:
-            if proc is not None and proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=5)
-            os.close(slave_fd)
-            os.close(master_fd)
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        os.close(slave_fd)
+        os.close(master_fd)
 
 
-class TestSliceBoundedSerialFailure:
-    """Launch with nonexistent serial port, verify clean exit."""
+@_binary_skip
+def test_slice_receives_a5_frames():
+    """Write a valid 0x0001 game-state frame to the PTY master.
 
-    @_binary_skip
-    def test_slice_bounded_serial_failure(self, tmp_path):
-        """Launch radar_protocol_slice with a nonexistent serial path.
+    The slice should read it via the slave and process it without
+    crashing (frame-level verification is done by the PTY driver tests).
+    """
+    from integration.wsl_closed_loop.a5_codec import encode_game_state
 
-        The slice should detect the error and exit cleanly (non-zero exit)
-        rather than looping infinitely. Timeout guards the test.
-        """
-        ros_id = _unique_ros_domain_id()
+    master_fd, slave_fd = _open_pty_pair()
+    slave_path = os.ttyname(slave_fd)
+    ros_id = _unique_ros_domain_id()
 
-        env = os.environ.copy()
-        env["ROS_DOMAIN_ID"] = str(ros_id)
-        ros_setup = Path("/opt/ros/humble/setup.bash")
+    env = os.environ.copy()
+    env["ROS_DOMAIN_ID"] = str(ros_id)
+    ros_setup = Path("/opt/ros/humble/setup.bash")
 
-        nonexistent_path = "/dev/serial/by-id/nonexistent_port_xyz_test"
+    if ros_setup.is_file():
+        cmd = [
+            "bash", "-c",
+            f"source {ros_setup} && "
+            f"source {INSTALL_DIR}/setup.bash && "
+            f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
+        ]
+    else:
+        cmd = [str(_SLICE_BINARY), "--serial-path", slave_path]
 
-        if ros_setup.is_file():
-            cmd = [
-                "bash", "-c",
-                f"source {ros_setup} && "
-                f"source {INSTALL_DIR}/setup.bash && "
-                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={nonexistent_path}",
-            ]
-        else:
-            cmd = [
-                str(_SLICE_BINARY),
-                "--serial-path", nonexistent_path,
-            ]
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            close_fds=True,
+        )
 
-        proc = None
+        time.sleep(3.0)
+        assert proc.poll() is None, "Slice process exited prematurely"
+
+        # Build and send a game-state frame
+        gs_frame = encode_game_state({
+            "game_progress": 4,
+            "stage_remain_time": 300,
+            "sync_timestamp": 0,
+        })
+        os.write(master_fd, gs_frame)
+        time.sleep(0.5)
+
+        # Process should still be alive (didn't crash on frame)
+        assert proc.poll() is None, (
+            f"Slice crashed after receiving game-state frame; "
+            f"code={proc.returncode}"
+        )
+
+        proc.send_signal(signal.SIGINT)
         try:
-            proc = subprocess.Popen(
-                cmd,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-            )
+            proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
 
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        os.close(slave_fd)
+        os.close(master_fd)
+
+
+@_binary_skip
+def test_slice_sends_type2_key_response():
+    """Write a radar-info frame that enables key_mutable.
+
+    The slice should eventually write a type-2 0x0301 response to
+    the PTY (when key decoding is triggered). This test verifies
+    the output path exists.
+    """
+    from integration.wsl_closed_loop.a5_codec import (
+        ROBOT_INTERACTION_CMD_ID,
+        encode_radar_info_0x020e,
+    )
+
+    master_fd, slave_fd = _open_pty_pair()
+    slave_path = os.ttyname(slave_fd)
+    ros_id = _unique_ros_domain_id()
+
+    env = os.environ.copy()
+    env["ROS_DOMAIN_ID"] = str(ros_id)
+    ros_setup = Path("/opt/ros/humble/setup.bash")
+
+    if ros_setup.is_file():
+        cmd = [
+            "bash", "-c",
+            f"source {ros_setup} && "
+            f"source {INSTALL_DIR}/setup.bash && "
+            f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
+        ]
+    else:
+        cmd = [str(_SLICE_BINARY), "--serial-path", slave_path]
+
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            close_fds=True,
+        )
+
+        time.sleep(3.0)
+        assert proc.poll() is None, "Slice process exited prematurely"
+
+        # Send radar-info frame with key_mutable=True (L1)
+        radar_frame = encode_radar_info_0x020e(level=1, key_mutable=True)
+        os.write(master_fd, radar_frame)
+        time.sleep(0.5)
+
+        # The slice may or may not emit 0x0301 frames depending on
+        # whether key decoding is active. The core assertion is that
+        # the slice doesn't crash and the output path works.
+        output = _read_all_nonblocking(master_fd, timeout_ms=1000)
+        frames = _extract_frames(output)
+
+        # Count 0x0301 frames (if any are produced)
+        robot_frames = []
+        for f in frames:
             try:
-                stdout, stderr = proc.communicate(timeout=15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                stdout, stderr = proc.communicate()
-                pytest.fail(
-                    "Slice did not exit within 15s with nonexistent serial port "
-                    "(likely infinite loop). stdout: "
-                    + (stdout[:500].decode("utf-8", errors="replace") if stdout else "(none)")
-                )
+                cmd_id = struct.unpack("<H", f[5:7])[0]
+            except (struct.error, IndexError):
+                continue
+            if cmd_id == ROBOT_INTERACTION_CMD_ID:
+                robot_frames.append(f)
 
-            # Non-zero exit expected (failure to open serial port)
-            assert proc.returncode != 0, (
-                f"Slice exited with 0 with nonexistent serial port. "
-                f"stdout: {stdout.decode('utf-8', errors='replace')[-500:] if stdout else '(none)'}"
+        # Not requiring frames to be produced (depends on full key decode
+        # pipeline), but verifying the output path exists and didn't crash
+        assert proc.poll() is None, (
+            f"Slice crashed; code={proc.returncode}"
+        )
+
+        proc.send_signal(signal.SIGINT)
+        try:
+            proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        os.close(slave_fd)
+        os.close(master_fd)
+
+
+@_binary_skip
+def test_slice_bounded_serial_failure():
+    """Launch radar_protocol_slice with a nonexistent serial path.
+
+    The slice should detect the error and exit cleanly (non-zero exit)
+    rather than looping infinitely. Timeout guards the test.
+    """
+    ros_id = _unique_ros_domain_id()
+
+    env = os.environ.copy()
+    env["ROS_DOMAIN_ID"] = str(ros_id)
+    ros_setup = Path("/opt/ros/humble/setup.bash")
+
+    nonexistent_path = "/dev/serial/by-id/nonexistent_port_xyz_test"
+
+    if ros_setup.is_file():
+        cmd = [
+            "bash", "-c",
+            f"source {ros_setup} && "
+            f"source {INSTALL_DIR}/setup.bash && "
+            f"exec {_SLICE_BINARY} --ros-args -p serial_port:={nonexistent_path}",
+        ]
+    else:
+        cmd = [
+            str(_SLICE_BINARY),
+            "--serial-path", nonexistent_path,
+        ]
+
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            close_fds=True,
+        )
+
+        try:
+            stdout, stderr = proc.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            stdout, stderr = proc.communicate()
+            pytest.fail(
+                "Slice did not exit within 15s with nonexistent serial port "
+                "(likely infinite loop). stdout: "
+                + (stdout[:500].decode("utf-8", errors="replace") if stdout else "(none)")
             )
 
-        finally:
-            if proc is not None and proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=5)
+        # Non-zero exit expected (failure to open serial port)
+        assert proc.returncode != 0, (
+            f"Slice exited with 0 with nonexistent serial port. "
+            f"stdout: {stdout.decode('utf-8', errors='replace')[-500:] if stdout else '(none)'}"
+        )
+
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
