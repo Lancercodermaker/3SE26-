@@ -169,7 +169,7 @@ class TestSliceStartsAndStopsCleanly:
                 "bash", "-c",
                 f"source {ros_setup} && "
                 f"source {INSTALL_DIR}/setup.bash && "
-                f"exec radar_protocol_slice --serial-path {slave_path}",
+                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
             ]
         else:
             cmd = [
@@ -196,6 +196,9 @@ class TestSliceStartsAndStopsCleanly:
             )
 
             # Send SIGINT for graceful shutdown
+            # Write a byte to unblock the PTY read so syncToFrameStart
+            # can time out and the command thread can check rclcpp::ok().
+            os.write(master_fd, b'\x00')
             proc.send_signal(signal.SIGINT)
 
             try:
@@ -243,7 +246,7 @@ class TestSliceReceivesA5Frames:
                 "bash", "-c",
                 f"source {ros_setup} && "
                 f"source {INSTALL_DIR}/setup.bash && "
-                f"exec radar_protocol_slice --serial-path {slave_path}",
+                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
             ]
         else:
             cmd = [str(_SLICE_BINARY), "--serial-path", slave_path]
@@ -320,7 +323,7 @@ class TestSliceSendsType2KeyResponse:
                 "bash", "-c",
                 f"source {ros_setup} && "
                 f"source {INSTALL_DIR}/setup.bash && "
-                f"exec radar_protocol_slice --serial-path {slave_path}",
+                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={slave_path}",
             ]
         else:
             cmd = [str(_SLICE_BINARY), "--serial-path", slave_path]
@@ -403,7 +406,7 @@ class TestSliceBoundedSerialFailure:
                 "bash", "-c",
                 f"source {ros_setup} && "
                 f"source {INSTALL_DIR}/setup.bash && "
-                f"exec radar_protocol_slice --serial-path {nonexistent_path}",
+                f"exec {_SLICE_BINARY} --ros-args -p serial_port:={nonexistent_path}",
             ]
         else:
             cmd = [

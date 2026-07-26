@@ -937,6 +937,9 @@ void RefereeControl::publishRadarContext()
 
 void RefereeControl::publishMatchInfo()
 {
+    if (!_matchInfo_Pub) {
+        return;
+    }
     vision_interface::msg::MatchInfo match_info_msg;
     
     match_info_msg.self_color = _self_ID >= 100 ? 0 : 2;   //红方为9，蓝方为109
