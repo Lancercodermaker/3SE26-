@@ -1,3 +1,11 @@
 # Tool-generated caches (not part of project source)
 .codegraph/
 .pytest_cache/
+__pycache__/
+
+# L4 RF inputs and generated artifacts
+recordings/
+generated_iq/
+evidence/
+.rf-transmitter/
+*.c64
