@@ -1,0 +1,27 @@
+Use `executing-plans`.
+
+Read the attached handoff summary first and treat it as the source of truth:
+`E:\3SE26-worktrees\l4-rf-transmitter\docs\handoffs\2026-07-27-l4-rf-transmitter-handoff.md`
+
+Do not restart broad discovery and do not reopen settled architecture decisions unless you find a concrete contradiction.
+
+Current goal:
+Implement the approved L4 dual-engine SDR transmitter in the isolated worktree, using the approved TDD plan, without modifying the current closed-loop project or legacy transmitter directories.
+
+Required context:
+- `E:\3SE26-worktrees\l4-rf-transmitter\docs\superpowers\specs\2026-07-27-l4-rf-transmitter-design.md`
+- `E:\3SE26-worktrees\l4-rf-transmitter\docs\superpowers\plans\2026-07-27-l4-rf-transmitter.md`
+- The handoff summary above.
+
+What is already frozen:
+- Official IQ is replayed as hash-verified IQ; it is not re-modulated from decoded bytes.
+- Synthetic vectors exercise 15-byte packets, MSB-first bits, big-endian air fields and cross-payload reconstruction, but do not prove official transmitter compatibility.
+- Both inputs use one headless transmitter with dry-run default, explicit per-run arm for any real transmit, bounded duration and source-separated `assertions.json` evidence.
+- Work only in `E:\3SE26-worktrees\l4-rf-transmitter` on branch `codex/l4-rf-transmitter`; do not touch `E:\3SE26-worktrees\wsl-protocol-integration` or `E:\sdr`.
+
+What you should do next:
+1. Execute Tasks 1-8 from the approved plan in order with TDD and the listed commits.
+2. Run only T0/T1 automated checks. Prepare T2 evidence files, but do not emit RF or run any non-dry-run hardware command without separate, explicit user authorization.
+3. Report the resulting commits, tests, unpushed-branch status and any hardware metadata needed for T2.
+
+If something is missing or contradictory, say so briefly and continue with the smallest safe assumption.
