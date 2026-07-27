@@ -29,9 +29,9 @@ class PtyTransport:
         tx_buffer: Every byte ever written to the PTY master.
     """
 
-    def __init__(self) -> None:
-        self.master_fd: int = -1
-        self.slave_path: str = ""
+    def __init__(self, master_fd: int = -1, slave_path: str = "") -> None:
+        self.master_fd: int = master_fd
+        self.slave_path: str = slave_path
         self.pid: int = 0
         self.start_identity: str = ""
         self.rx_buffer: bytearray = bytearray()

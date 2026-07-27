@@ -406,8 +406,12 @@ if __name__ == "__main__":
         help="Path to scenario YAML file"
     )
     parser.add_argument(
-        "--pty-device", required=True,
-        help="Path to PTY slave device (e.g., /dev/pts/N)"
+        "--pty-device",
+        help="Path to PTY slave device (e.g., /dev/pts/N). Required unless --master-fd is given."
+    )
+    parser.add_argument(
+        "--master-fd", type=int, default=-1,
+        help="PTY master file descriptor (for pre-allocated PTY pairs)"
     )
     parser.add_argument(
         "--ros-domain-id", type=int, default=42,
@@ -428,7 +432,18 @@ if __name__ == "__main__":
         sys.exit(1)
 
     scenario = Scenario.load(scenario_path)
-    pty = PtyTransport(pty_device=args.pty_device)
+
+    if args.master_fd >= 0 and args.pty_device:
+        pty = PtyTransport(master_fd=args.master_fd, slave_path=args.pty_device)
+    elif args.pty_device:
+        pty = PtyTransport()
+        pty.open()
+        if pty.slave_path != args.pty_device:
+            print(f"WARNING: PTY slave mismatch: opened {pty.slave_path}, expected {args.pty_device}", file=sys.stderr)
+    else:
+        pty = PtyTransport()
+        pty.open()
+
     driver = RefereeScenarioDriver(scenario, pty)
 
     print(f"RefereeScenarioDriver starting — scenario: {scenario_path.name}")

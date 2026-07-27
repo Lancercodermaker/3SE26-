@@ -1,0 +1,24 @@
+# Normalize all text files to LF line endings on checkout
+* text=auto eol=lf
+
+# Binary files — do not modify
+*.c64 binary
+*.bin binary
+*.tar binary
+*.tar.json binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.bz2 binary
+*.xz binary
+*.7z binary
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.wasm binary
