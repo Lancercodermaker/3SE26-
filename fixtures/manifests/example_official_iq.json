@@ -1,0 +1,12 @@
+{
+  "id": "replace-locally",
+  "source_kind": "official_iq",
+  "path": "recordings/replace-locally.c64",
+  "sha256": "replace-with-local-sha256",
+  "sample_rate_hz": 1000000,
+  "center_frequency_hz": 433200000,
+  "classification": "confirmed_oracle",
+  "expected": {
+    "jam_code": "fcYqTc"
+  }
+}
