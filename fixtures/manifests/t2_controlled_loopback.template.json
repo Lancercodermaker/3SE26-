@@ -1,0 +1,23 @@
+{
+  "input": {
+    "kind": "official_iq",
+    "manifest": "recordings/local-manifest.json"
+  },
+  "tx_profile": {
+    "uri": "ip:192.168.2.1",
+    "sample_rate_hz": 1000000,
+    "center_frequency_hz": 433200000,
+    "gain_db": -60.0,
+    "amplitude": 0.1,
+    "duration_s": 1.0
+  },
+  "safety": {
+    "controlled_environment": true,
+    "arm_required": true,
+    "attenuation_reference": "record before run"
+  },
+  "expectation": {
+    "classification": "confirmed_oracle",
+    "jam_code": "fcYqTc"
+  }
+}
