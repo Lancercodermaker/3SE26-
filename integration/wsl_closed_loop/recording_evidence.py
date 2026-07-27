@@ -64,6 +64,7 @@ class RecordingManifestEntry:
     synthetic_key: Optional[str] = None
     official_conclusion: Optional[str] = None
     safe_failure_reason: Optional[str] = None
+    expected_jamcodes: Optional[List[str]] = None
 
 
 # ── Validation (assertions.py-compatible) ─────────────────────────────────
@@ -107,6 +108,19 @@ def validate_evidence_contract(entry: RecordingManifestEntry) -> Dict[str, Any]:
                     f"required fields: {', '.join(missing)}."
                 ),
             }
+        # Strong assertion: if expected_jamcodes is provided,
+        # synthetic_key must match one of them.
+        if entry.expected_jamcodes is not None:
+            if entry.synthetic_key not in entry.expected_jamcodes:
+                return {
+                    "pass": False,
+                    "assertion": assertion_name,
+                    "detail": (
+                        f"Confirmed oracle recording '{entry.identity}' "
+                        f"synthetic_key '{entry.synthetic_key}' does not match "
+                        f"expected jamcodes {entry.expected_jamcodes}."
+                    ),
+                }
         return {
             "pass": True,
             "assertion": assertion_name,

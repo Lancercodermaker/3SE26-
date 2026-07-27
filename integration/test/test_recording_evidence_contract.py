@@ -48,15 +48,16 @@ class TestConfirmedOracleIsStrongAssertion:
 
     def test_confirmed_oracle_is_strong_assertion(self):
         """A confirmed oracle entry must have synthetic_key and
-        official_conclusion."""
+        official_conclusion matching expected_jamcodes."""
         entry = RecordingManifestEntry(
             identity="E:\\录波\\oracle\\match_001.bin",
             size=4096,
             mtime="2026-07-19T10:00:00Z",
             sha256="A" * 64,
             classification=CONFIRMED_ORACLE,
-            synthetic_key="K3K3K3",
+            synthetic_key="fcYqTc",
             official_conclusion="jam_code_accepted",
+            expected_jamcodes=["fcYqTc"],
         )
         result = validate_evidence_contract(entry)
         assert result["pass"], result["detail"]
@@ -73,6 +74,7 @@ class TestConfirmedOracleIsStrongAssertion:
             classification=CONFIRMED_ORACLE,
             synthetic_key=None,
             official_conclusion="jam_code_accepted",
+            expected_jamcodes=["fcYqTc"],
         )
         result = validate_evidence_contract(entry)
         assert not result["pass"]
@@ -86,12 +88,30 @@ class TestConfirmedOracleIsStrongAssertion:
             mtime="2026-07-19T10:00:00Z",
             sha256="A" * 64,
             classification=CONFIRMED_ORACLE,
-            synthetic_key="K3K3K3",
+            synthetic_key="fcYqTc",
             official_conclusion=None,
+            expected_jamcodes=["fcYqTc"],
         )
         result = validate_evidence_contract(entry)
         assert not result["pass"]
         assert "official_conclusion" in result["detail"]
+
+    def test_confirmed_oracle_wrong_key_fails(self):
+        """Confirmed oracle with synthetic_key not in expected_jamcodes fails."""
+        entry = RecordingManifestEntry(
+            identity="E:\\录波\\oracle\\match_004.bin",
+            size=4096,
+            mtime="2026-07-19T10:00:00Z",
+            sha256="A" * 64,
+            classification=CONFIRMED_ORACLE,
+            synthetic_key="WRONG1",
+            official_conclusion="jam_code_accepted",
+            expected_jamcodes=["fcYqTc"],
+        )
+        result = validate_evidence_contract(entry)
+        assert not result["pass"]
+        assert "WRONG1" in result["detail"]
+        assert "fcYqTc" in result["detail"]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
