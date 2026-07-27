@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
+
+import numpy as np
 
 
 SourceKind = Literal["official_iq", "synthetic_vector"]
@@ -18,3 +20,11 @@ class OfficialIqInput:
     classification: Classification
     expected_jam_code: str | None
     expected_safe_failure_reason: str | None
+
+
+@dataclass(frozen=True)
+class Waveform:
+    samples: np.ndarray
+    sample_rate_hz: int
+    source_kind: SourceKind
+    provenance: dict[str, Any]
