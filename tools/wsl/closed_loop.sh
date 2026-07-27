@@ -6,7 +6,9 @@ set -euo pipefail
 #
 # Subcommands:
 #   build          colcon build all packages
+#   doctor         print WSL environment diagnostics
 #   run-scenario   launch orchestrator with a scenario YAML
+#   run-live       launch three-node orchestrated live run
 #   run-suite      run L0/L1/L2/L3 test suites
 #   collect        finalize evidence bundle from a run directory
 #
@@ -45,6 +47,7 @@ closed_loop.sh <command> [options]
 
 Commands:
   build                              colcon build all packages
+  doctor                             print WSL environment diagnostics
   run-scenario <scenario.yaml>       launch orchestrator for one scenario
   run-live <scenario.yaml>           launch three-node orchestrated live run
   run-suite [L0|L1|L2|L3]           run test suites (default: all levels)
@@ -65,6 +68,73 @@ _auto_ros_domain_id() {
   fi
   # Pick a random domain ID in range 50–200 to avoid conflicts
   echo $((50 + RANDOM % 151))
+}
+
+_doctor() {
+  local distribution kernel uid username default_home
+  distribution="$(lsb_release -ds 2>/dev/null || grep PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"' || echo 'unknown')"
+  kernel="$(uname -r)"
+  uid="$(id -u)"
+  username="$(whoami)"
+  default_home="$HOME"
+
+  local target_user_exists target_user_uid target_user_passwd_home
+  target_user_exists=0
+  target_user_uid=""
+  target_user_passwd_home=""
+  if getent passwd sdrdev >/dev/null 2>&1; then
+    target_user_exists=1
+    target_user_uid="$(id -u sdrdev 2>/dev/null || echo '')"
+    target_user_passwd_home="$(getent passwd sdrdev | cut -d: -f6)"
+  fi
+
+  local target_home_present target_home_owner_uid target_home_owner_gid
+  target_home_present=0
+  target_home_owner_uid=""
+  target_home_owner_gid=""
+  if [ -d "/home/sdrdev" ]; then
+    target_home_present=1
+    target_home_owner_uid="$(stat -c %u /home/sdrdev 2>/dev/null || echo '')"
+    target_home_owner_gid="$(stat -c %g /home/sdrdev 2>/dev/null || echo '')"
+  fi
+
+  local ros_distro python_version git_version disk_free_bytes
+  ros_distro=""
+  if [ -d /opt/ros ]; then
+    ros_distro="$(find /opt/ros -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null | xargs -0 -n1 basename | sort | paste -sd', ' -)"
+  fi
+  python_version="$(python3 --version 2>/dev/null || echo 'not found')"
+  git_version="$(git --version 2>/dev/null || echo 'not found')"
+  disk_free_bytes="$(df -Pk / | awk 'NR == 2 { printf "%.0f", $4 * 1024 }')"
+
+  local workspace_present
+  workspace_present=0
+  if [ -f "${REPO_ROOT}/docs/superpowers/plans/2026-07-18-wsl-local-three-node-closed-loop.md" ] && \
+     [ -d "${REPO_ROOT}/sdr_receiver_py_wrapper" ]; then
+    workspace_present=1
+  fi
+
+  cat <<EOF
+{
+  "schema_version": 1,
+  "distribution": "${distribution}",
+  "kernel": "${kernel}",
+  "uid": ${uid},
+  "username": "${username}",
+  "default_home": "${default_home}",
+  "target_user_exists": ${target_user_exists},
+  "target_user_uid": "${target_user_uid}",
+  "target_user_passwd_home": "${target_user_passwd_home}",
+  "target_home_present": ${target_home_present},
+  "target_home_owner_uid": "${target_home_owner_uid}",
+  "target_home_owner_gid": "${target_home_owner_gid}",
+  "ros_distro": "${ros_distro}",
+  "python_version": "${python_version}",
+  "git_version": "${git_version}",
+  "disk_free_bytes": ${disk_free_bytes},
+  "workspace_present": ${workspace_present}
+}
+EOF
 }
 
 
@@ -401,6 +471,10 @@ else:
 # ── Command dispatch ───────────────────────────────────────────────────
 
 case "$COMMAND" in
+  doctor)
+    _doctor
+    ;;
+
   build)
     echo "=== Building all packages with colcon ==="
     if ! command -v colcon >/dev/null 2>&1; then
