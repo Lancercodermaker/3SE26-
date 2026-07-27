@@ -50,7 +50,7 @@ python3 -m pytest integration/test/test_live_protocol_slice.py \
 ```bash
 python3 -m pytest integration/test/test_recording_evidence_contract.py -q
 ```
-期望：32 passed。若 `E:\录波\manifest.json` 存在，运行：
+期望：33 passed。若 `E:\录波\manifest.json` 存在，运行：
 ```bash
 RECORDING_MANIFEST=/mnt/e/录波/manifest.json \
 bash tools/wsl/closed_loop.sh run-suite L3
@@ -89,9 +89,9 @@ bash tools/wsl/closed_loop.sh doctor
 
 ### V4. 证据完整性抽查
 
-随机抽查最近 3 次 `run-live` 运行目录：
+检查所有 `run-live` 运行目录（不完整目录已清理，仅剩完整证据）：
 ```bash
-ls -t integration/runs/ | head -3
+ls -t integration/runs/ | head -5
 ```
 
 对每个目录检查：
@@ -121,8 +121,8 @@ git status --short
 ```
 期望：
 - HEAD 在 `codex/wsl-protocol-integration` 分支
-- 最近提交包含 `fe88028`（doctor 命令）和 `304e699`（Tasks 9-12）
-- `git status --short` 无未跟踪的功能源码（runs/ 目录可有，属预期证据）
+- 最近提交包含 `d117061`（F8 handoff）、`93c2633`（oracle 强断言）、`cc187a2`（LF 归一化）、`fe88028`（doctor 命令）和 `304e699`（Tasks 9-12）
+- `git status --short` 仅显示 `?? integration/runs/`（唯一预期未跟踪目录）
 
 ### V6. 机器断言不可篡改
 
@@ -136,7 +136,7 @@ git status --short
 grep -n 'candidate\|confirmed_oracle\|context_negative\|fault' \
   integration/test/test_recording_evidence_contract.py | head -20
 ```
-确认四类分类有独立断言且 `confirmed_oracle` 强断言 `fcYqTc`。
+确认四类分类有独立断言且 `confirmed_oracle` 强断言 `fcYqTc`——具体检查：当 `expected_jamcodes` 字段存在时，`synthetic_key` 必须精确匹配其中一个值（如 `"fcYqTc"`），不接受任意非空 key。
 
 ---
 

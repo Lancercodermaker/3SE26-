@@ -51,7 +51,7 @@ Expected: 16 passed, 0 failures. Skip if WSL is unavailable, but do not report a
 ```bash
 python3 -m pytest integration/test/test_recording_evidence_contract.py -q
 ```
-Expected: 32 passed. If `E:\录波\manifest.json` exists, run:
+Expected: 33 passed. If `E:\录波\manifest.json` exists, run:
 ```bash
 RECORDING_MANIFEST=/mnt/e/录波/manifest.json \
 bash tools/wsl/closed_loop.sh run-suite L3
@@ -89,9 +89,9 @@ Expected: `doctor` outputs JSON containing `"username": "sdrdev"`, `"uid": 1000`
 
 ### V4. Evidence Integrity Spot Check
 
-Randomly spot-check the 3 most recent `run-live` directories:
+Check all `run-live` directories (incomplete runs cleaned; only complete evidence remains):
 ```bash
-ls -t integration/runs/ | head -3
+ls -t integration/runs/ | head -5
 ```
 
 For each directory, verify:
@@ -121,8 +121,8 @@ git status --short
 ```
 Expected:
 - HEAD is on `codex/wsl-protocol-integration` branch
-- Recent commits include `fe88028` (doctor command) and `304e699` (Tasks 9-12)
-- `git status --short` shows no untracked functional source (runs/ directory is expected evidence)
+- Recent commits include `d117061` (F8 handoff), `93c2633` (oracle strong assertion), `cc187a2` (LF normalization), `fe88028` (doctor command), and `304e699` (Tasks 9-12)
+- `git status --short` shows only `?? integration/runs/` (sole expected untracked directory)
 
 ### V6. Machine Assertions Are Immutable
 
@@ -136,7 +136,7 @@ Spot-check `integration/test/test_recording_evidence_contract.py`:
 grep -n 'candidate\|confirmed_oracle\|context_negative\|fault' \
   integration/test/test_recording_evidence_contract.py | head -20
 ```
-Confirm four classifications have independent assertions and `confirmed_oracle` strongly asserts `fcYqTc`.
+Confirm four classifications have independent assertions and `confirmed_oracle` strongly asserts `fcYqTc` — specifically: when `expected_jamcodes` is present, `synthetic_key` must exactly match one of them (e.g., `"fcYqTc"`), not just any non-empty key.
 
 ---
 
