@@ -850,6 +850,26 @@ All gates green after Tasks 9–12:
 | F5 | Commit cleanliness | **PASS** — all changes staged |
 | F6 | Docs in place | **PASS** — handoff updated through Task 12 |
 
+### Final Verification Wave F8 (2026-07-27) — CROSS-VALIDATION FIXES
+
+Codex cross-validation (2026-07-27) identified 3 issues. All fixed:
+
+| Issue | Fix | Commit |
+|-------|-----|--------|
+| Git status showed 220 tracked modifications (CRLF line endings) | Added `.gitattributes` with `* text=auto eol=lf`, ran `git add --renormalize .` | `cc187a2` |
+| Incomplete run directories mixed with complete evidence | Removed 7 failed pre-fix runs; kept only `run_20260726_033618_ros118` | — |
+| `confirmed_oracle` tests used `K3K3K3` instead of `fcYqTc`; no strong key assertion | Added `expected_jamcodes` to `RecordingManifestEntry`; `validate_evidence_contract` now enforces exact match when `expected_jamcodes` present; tests updated to `fcYqTc` + added wrong-key failure test | `93c2633` |
+
+Post-fix verification:
+
+| Gate | Check | Result |
+|------|-------|--------|
+| F8 | `git status --short` | **1 untracked** (`integration/runs/` — expected evidence) |
+| F8 | L3 contract tests | **33 passed** (was 32, +1 wrong-key test) |
+| F8 | L3 recording validation | **17/17 passed** |
+| F8 | `doctor` command | **PASS** — `bash tools/wsl/closed_loop.sh doctor` returns valid JSON |
+| F8 | `run-live` evidence | **PASS** — `run_20260726_033618_ros118` has all 13 artifacts + `artifact_sha256.json` |
+
 #### Next command
 
-All 12 Tasks from the Prometheus plan are complete and verified. The `codex/wsl-protocol-integration` branch is clean and ready for production use or the next work cycle.
+All 12 Tasks from the Prometheus plan are complete and verified. Cross-validation issues resolved. The `codex/wsl-protocol-integration` branch is clean and ready for production use or the next work cycle.
