@@ -47,6 +47,47 @@ def _allocate_run_dir(root: Path) -> Path:
         return run_dir
 
 
+def finalize_failure_evidence(
+    root: Path,
+    *,
+    waveform: object | None,
+    profile: object,
+    assertion_name: object,
+    safe_failure_reason: str,
+    verification_error: BaseException | None = None,
+) -> EvidenceResult:
+    """Persist a failure without claiming that an unverified source is valid."""
+    if not isinstance(safe_failure_reason, str) or not safe_failure_reason.strip():
+        raise ValueError("safe_failure_reason must be a nonempty string")
+    normalized_profile = _json_safe(profile, label="profile") if isinstance(profile, Mapping) else {}
+    normalized_name = assertion_name.strip() if isinstance(assertion_name, str) and assertion_name.strip() else "run_failed"
+    run_dir = _allocate_run_dir(root)
+    identity = {
+        "source_kind": None,
+        "input_sha256": None,
+        "samples_sha256": None,
+    }
+    assertion = {
+        "name": normalized_name,
+        "passed": False,
+        **identity,
+        "safe_failure_reason": safe_failure_reason,
+    }
+    payload = {
+        **identity,
+        "profile": normalized_profile,
+        "provenance": {"source_verification": "unverified"},
+        "source_verification": "unverified",
+        "assertions": [assertion],
+        "safe_failure_reason": safe_failure_reason,
+    }
+    if verification_error is not None:
+        payload["verification_error_type"] = type(verification_error).__name__
+    assertions = run_dir / "assertions.json"
+    assertions.write_text(json.dumps(payload, indent=2, sort_keys=True, allow_nan=False), encoding="utf-8")
+    return EvidenceResult(run_dir, assertions, False)
+
+
 def finalize_evidence(root: Path, *, waveform: Waveform, profile: Mapping[str, Any], assertion_name: str, passed: bool, safe_failure_reason: str | None = None) -> EvidenceResult:
     if not isinstance(passed, bool):
         raise TypeError("passed must be boolean")

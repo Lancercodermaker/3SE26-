@@ -73,6 +73,20 @@ class EventTxDevice:
         self.events.append("stop")
 
 
+class MutatingStopDevice:
+    def __init__(self, recording: Path, replacement: bytes) -> None:
+        self.recording = recording
+        self.replacement = replacement
+        self.calls: list[str] = []
+
+    def transmit(self, samples: np.ndarray, *, dry_run: bool, arm_token: str | None) -> None:
+        self.calls.append("transmit")
+
+    def stop(self) -> None:
+        self.calls.append("stop")
+        self.recording.write_bytes(self.replacement)
+
+
 def _synthetic_waveform(size: int = 8) -> Waveform:
     return Waveform(np.ones(size, dtype=np.complex64), 1_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()})
 
@@ -216,16 +230,17 @@ def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> 
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
     waveform = Waveform(np.ones(8, dtype=np.complex64), 2_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()})
 
-    with pytest.raises(ValueError, match="sample rate"):
-        runner.run(
-            waveform,
-            TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0),
-            dry_run=True,
-            arm_token=None,
-            assertion_name="synthetic_vector_generated",
-        )
+    result = runner.run(
+        waveform,
+        TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0),
+        dry_run=True,
+        arm_token=None,
+        assertion_name="synthetic_vector_generated",
+    )
 
     assert device.samples is None
+    assert result.passed is False
+    assert json.loads(result.assertions_path.read_text())["safe_failure_reason"] == "input_validation_error"
 
 
 def test_runner_refuses_to_relabel_synthetic_as_official(tmp_path: Path) -> None:
@@ -242,10 +257,11 @@ def test_runner_rejects_mutated_samples_before_transmit(tmp_path: Path) -> None:
     waveform.samples.flags.writeable = True
     waveform.samples[0] = 0.5 + 0j
 
-    with pytest.raises(ValueError, match="digest"):
-        runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
 
     assert device.samples is None
+    assert result.passed is False
+    assert json.loads(result.assertions_path.read_text())["safe_failure_reason"] == "input_validation_error"
 
 
 def test_runner_rejects_forged_official_samples_before_transmit(tmp_path: Path) -> None:
@@ -265,7 +281,36 @@ def test_runner_rejects_forged_official_samples_before_transmit(tmp_path: Path) 
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path / "evidence")
 
-    with pytest.raises(ValueError, match="samples"):
-        runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="official_verified")
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="official_verified")
 
     assert device.samples is None
+    assert result.passed is False
+    assert json.loads(result.assertions_path.read_text())["safe_failure_reason"] == "input_validation_error"
+
+
+def test_runner_persists_unverified_failure_when_source_changes_during_run(tmp_path: Path) -> None:
+    recording = tmp_path / "official.c64"
+    source = (np.arange(8, dtype=np.float32) * 0.1).astype(np.complex64)
+    source.tofile(recording)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"id": "oracle-1", "source_kind": "official_iq", "path": recording.name, "sha256": hashlib.sha256(recording.read_bytes()).hexdigest(), "sample_rate_hz": 1_000_000, "center_frequency_hz": 433_200_000, "classification": "candidate", "expected": {}}), encoding="utf-8")
+    official_input = load_official_iq_manifest(manifest)
+    from rf_transmitter.official_iq import prepare_official_waveform
+
+    waveform = prepare_official_waveform(official_input, output_rate_hz=1_000_000)
+    device = MutatingStopDevice(recording, b"changed")
+    result = TransmitterRunner(device=device, evidence_root=tmp_path / "evidence").run(
+        waveform,
+        TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0),
+        dry_run=True,
+        arm_token=None,
+        assertion_name="official_verified",
+    )
+
+    assert device.calls == ["transmit", "stop"]
+    assert result.passed is False
+    payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
+    assert payload["safe_failure_reason"] == "evidence_verification_error"
+    assert payload["source_verification"] == "unverified"
+    assert payload["input_sha256"] is None
+    assert payload["assertions"][0]["passed"] is False
