@@ -2,7 +2,14 @@ from typing import Protocol
 
 import numpy as np
 
-from rf_transmitter.safety import require_arm_token, validate_gain, validate_iq_samples
+from rf_transmitter.safety import (
+    require_arm_token,
+    validate_bandwidth,
+    validate_center_frequency,
+    validate_gain,
+    validate_iq_samples,
+    validate_sample_rate,
+)
 
 
 class TxDevice(Protocol):
@@ -28,6 +35,9 @@ class FakeTxDevice:
 
 class PlutoTxDevice:
     def __init__(self, uri: str, *, sample_rate_hz: int, center_frequency_hz: int, gain_db: float, bandwidth_hz: int) -> None:
+        validate_sample_rate(sample_rate_hz)
+        validate_center_frequency(center_frequency_hz)
+        validate_bandwidth(bandwidth_hz)
         validate_gain(gain_db)
         try:
             import adi

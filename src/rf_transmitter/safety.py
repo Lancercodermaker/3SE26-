@@ -37,15 +37,27 @@ def validate_gain(gain_db: float) -> None:
         raise SafetyError("gain outside controlled Pluto-safe range")
 
 
+def validate_sample_rate(sample_rate_hz: int) -> None:
+    if type(sample_rate_hz) is not int or sample_rate_hz <= 0:
+        raise SafetyError("sample rate must be a positive integer")
+
+
+def validate_center_frequency(center_frequency_hz: int) -> None:
+    if type(center_frequency_hz) is not int or not 400_000_000 <= center_frequency_hz <= 500_000_000:
+        raise SafetyError("center frequency outside controlled 400-500 MHz band")
+
+
+def validate_bandwidth(bandwidth_hz: int) -> None:
+    if type(bandwidth_hz) is not int or not 0 < bandwidth_hz <= PLUTO_MAX_BANDWIDTH_HZ:
+        raise SafetyError("bandwidth outside controlled Pluto-safe range")
+
+
 def validate_request(profile: TxProfile, *, dry_run: bool, arm_token: str | None) -> None:
     if not 0.1 <= profile.duration_s <= 30.0:
         raise SafetyError("duration must be between 0.1 and 30 seconds")
-    if profile.sample_rate_hz <= 0:
-        raise SafetyError("sample rate must be positive")
-    if type(profile.bandwidth_hz) is not int or not 0 < profile.bandwidth_hz <= PLUTO_MAX_BANDWIDTH_HZ:
-        raise SafetyError("bandwidth outside controlled Pluto-safe range")
-    if not 400_000_000 <= profile.center_frequency_hz <= 500_000_000:
-        raise SafetyError("center frequency outside controlled 400-500 MHz band")
+    validate_sample_rate(profile.sample_rate_hz)
+    validate_bandwidth(profile.bandwidth_hz)
+    validate_center_frequency(profile.center_frequency_hz)
     if not 0.0 < profile.amplitude <= 1.0:
         raise SafetyError("amplitude must be in (0, 1]")
     validate_gain(profile.gain_db)
