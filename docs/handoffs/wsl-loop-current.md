@@ -798,7 +798,7 @@ run_20260726_033618_ros118
 
 #### Test results
 
-- L0: **130 Python + 95 C++ = 225 tests, 0 failures**
+- L0: **131 Python + 95 C++ = 226 tests, 0 failures**
 - L1: **15/15 passed** (contract simulator scenarios)
 - L2: **8/8 passed** (live PTY protocol slice + scenario parity)
 
@@ -840,7 +840,7 @@ All gates green after Tasks 9–12:
 
 | Gate | Check | Result |
 |------|-------|--------|
-| F7 | L0 suite | **225 tests, 0 failures** |
+| F7 | L0 suite | **226 tests, 0 failures** |
 | F7 | L1 suite | **15/15 passed** |
 | F7 | L2 suite | **8/8 passed** |
 | F7 | L3 suite | **32 contract + 17 recording = 49/49 passed** |

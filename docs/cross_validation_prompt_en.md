@@ -31,7 +31,7 @@ python3 -m pytest integration/test/ -q \
   --ignore=integration/test/test_wsl_entrypoints.py
 colcon test --packages-select radar_referee --event-handlers console_direct+
 ```
-Expected: 130 Python passed; 95 C++ passed, 0 failures.
+Expected: 131 Python passed; 95 C++ passed, 0 failures.
 
 **L1 — Contract Simulator**
 ```bash
