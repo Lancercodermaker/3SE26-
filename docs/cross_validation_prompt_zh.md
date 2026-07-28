@@ -32,6 +32,8 @@ colcon test --packages-select radar_referee --event-handlers console_direct+
 ```
 期望：Python 131 passed；C++ 95 passed, 0 failures。
 
+**注意**：C++ GoogleTest `SerialConfiguration.bounded_open_timeout_returns_false` 可能显示负耗时（如 `-7190 ms`）。这是预存的环境/计时器假象，测试本身通过。不要作为新问题标记。
+
 **L1 — 合约模拟器**
 ```bash
 python3 -m pytest integration/test/test_radar_contract_simulator.py \

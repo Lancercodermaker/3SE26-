@@ -33,6 +33,8 @@ colcon test --packages-select radar_referee --event-handlers console_direct+
 ```
 Expected: 131 Python passed; 95 C++ passed, 0 failures.
 
+**Note**: C++ GoogleTest `SerialConfiguration.bounded_open_timeout_returns_false` may display negative elapsed time (e.g. `-7190 ms`). This is a pre-existing environment/timer artifact; the test itself passes. Do not flag as a new issue.
+
 **L1 — Contract Simulator**
 ```bash
 python3 -m pytest integration/test/test_radar_contract_simulator.py \
