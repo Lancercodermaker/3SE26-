@@ -870,6 +870,24 @@ Post-fix verification:
 | F8 | `doctor` command | **PASS** — `bash tools/wsl/closed_loop.sh doctor` returns valid JSON |
 | F8 | `run-live` evidence | **PASS** — `run_20260726_033618_ros118` has all 13 artifacts + `artifact_sha256.json` |
 
+### Final Verification Wave F9 (2026-07-28) — CROSS-VALIDATION ROUND 3 PASSED
+
+Codex independent cross-validation (round 3, 2026-07-28) — **all checks PASS, zero issues**:
+
+| Gate | Check | Result |
+|------|-------|--------|
+| F9 | L0 suite | **131 Python + 95 C++ = 226 tests, 0 failures** |
+| F9 | L1 suite | **16 passed** |
+| F9 | L2 suite | **16 passed** |
+| F9 | L3 suite | **33 contract + 17 recording = 50/50 passed** |
+| F9 | Decoupling guard | **PASS** — no forbidden tokens in `sdr_receiver_py_wrapper` diff |
+| F9 | WSL safety | **PASS** — `doctor` returns `sdrdev` / UID 1000 |
+| F9 | Evidence integrity | **PASS** — `run_20260726_033618_ros118` complete with 13 artifacts |
+| F9 | Commit cleanliness | **PASS** — `git status --short` shows only `?? integration/runs/` |
+| F9 | Oracle key assertion | **PASS** — `expected_jamcodes` exact match enforced; wrong-key test exists |
+
+**Cross-validation conclusion**: Primary Agent's "All 12 Tasks complete" claim **verified by independent Agent**.
+
 #### Next command
 
-All 12 Tasks from the Prometheus plan are complete and verified. Cross-validation issues resolved. The `codex/wsl-protocol-integration` branch is clean and ready for production use or the next work cycle.
+All 12 Tasks from the Prometheus plan are complete, verified, and cross-validated. The `codex/wsl-protocol-integration` branch is clean and ready for production use or the next work cycle.
