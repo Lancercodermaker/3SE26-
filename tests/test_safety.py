@@ -1,4 +1,6 @@
 import hashlib
+import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -30,6 +32,46 @@ def test_direct_pluto_transmit_requires_exact_arm_token_before_backend_call() ->
         device.transmit(np.ones(4, dtype=np.complex64), dry_run=False, arm_token="wrong")
 
     assert backend.transmissions == []
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("sample_rate_hz", 0, "sample rate"),
+        ("sample_rate_hz", 1_000_000.5, "sample rate"),
+        ("sample_rate_hz", True, "sample rate"),
+        ("center_frequency_hz", 399_999_999, "center frequency"),
+        ("center_frequency_hz", 500_000_001, "center frequency"),
+        ("center_frequency_hz", 433_200_000.0, "center frequency"),
+        ("bandwidth_hz", 0, "bandwidth"),
+        ("bandwidth_hz", 56_000_001, "bandwidth"),
+        ("bandwidth_hz", 940_000.0, "bandwidth"),
+        ("gain_db", 1.0, "gain"),
+    ],
+)
+def test_pluto_constructor_rejects_invalid_parameters_before_backend(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: object, message: str
+) -> None:
+    backend_calls: list[str] = []
+
+    class FakePluto:
+        def __init__(self, *, uri: str) -> None:
+            backend_calls.append(uri)
+
+    monkeypatch.setitem(sys.modules, "adi", SimpleNamespace(Pluto=FakePluto))
+    parameters: dict[str, object] = {
+        "uri": "ip:192.168.2.1",
+        "sample_rate_hz": 1_000_000,
+        "center_frequency_hz": 433_200_000,
+        "gain_db": -60.0,
+        "bandwidth_hz": 940_000,
+    }
+    parameters[field] = value
+
+    with pytest.raises(SafetyError, match=message):
+        PlutoTxDevice(**parameters)
+
+    assert backend_calls == []
 
 
 def test_dry_run_never_calls_hardware() -> None:
