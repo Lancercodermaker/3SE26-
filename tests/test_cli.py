@@ -1,5 +1,8 @@
 import hashlib
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -242,3 +245,28 @@ def test_console_script_metadata_points_to_cli_main() -> None:
     pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
     assert "[project.scripts]" in pyproject
     assert 'rf-transmitter = "rf_transmitter.cli:main"' in pyproject
+
+
+def test_python_module_entrypoint_executes_dry_run(tmp_path: Path) -> None:
+    evidence_root = tmp_path / "evidence"
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(Path("src").resolve())
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "rf_transmitter.cli",
+            "synthetic",
+            "fixtures/synthetic/cross_packet_0a06.json",
+            "--evidence-root",
+            str(evidence_root),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert (evidence_root / "run-0001" / "assertions.json").exists()
+    assert str(evidence_root / "run-0001" / "assertions.json") in completed.stdout

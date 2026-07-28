@@ -95,7 +95,7 @@ def test_runner_stops_device_before_finalizing_evidence(tmp_path: Path) -> None:
     device = FakeTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
     waveform = _synthetic_waveform()
-    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated", assertion_passed=True)
     assert device.calls == ["dry_run", "stop"]
     assert json.loads(result.assertions_path.read_text())["source_kind"] == "synthetic_vector"
 
@@ -104,7 +104,7 @@ def test_runner_persists_failure_evidence_when_transmit_raises(tmp_path: Path) -
     device = FailingTxDevice(transmit_error=True)
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
 
-    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="transmit")
+    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="transmit", assertion_passed=True)
 
     assert device.calls == ["transmit", "stop"]
     assert result.passed is False
@@ -117,7 +117,7 @@ def test_runner_persists_failure_evidence_when_stop_raises(tmp_path: Path) -> No
     device = FailingTxDevice(stop_error=True)
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
 
-    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="stop")
+    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="stop", assertion_passed=True)
 
     assert device.calls == ["transmit", "stop"]
     assert result.passed is False
@@ -128,7 +128,7 @@ def test_runner_uses_stop_failure_reason_when_transmit_and_stop_raise(tmp_path: 
     device = FailingTxDevice(transmit_error=True, stop_error=True)
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
 
-    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="both")
+    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="both", assertion_passed=True)
 
     assert device.calls == ["transmit", "stop"]
     assert result.passed is False
@@ -145,7 +145,7 @@ def test_runner_finalizes_evidence_when_transmit_raises_base_exception(tmp_path:
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
 
     try:
-        result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="base_exception")
+        result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="base_exception", assertion_passed=True)
     except BaseException as error:
         pytest.fail(f"runner leaked {type(error).__name__}")
 
@@ -161,7 +161,7 @@ def test_runner_prefers_stop_failure_reason_when_base_exception_and_stop_raise(t
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
 
     try:
-        result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="base_and_stop")
+        result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="base_and_stop", assertion_passed=True)
     except BaseException as error:
         pytest.fail(f"runner leaked {type(error).__name__}")
 
@@ -185,10 +185,28 @@ def test_runner_stops_before_finalizing_success_evidence(tmp_path: Path, monkeyp
         dry_run=True,
         arm_token=None,
         assertion_name="success",
+        assertion_passed=True,
     )
 
     assert events == ["transmit", "stop", "evidence"]
     assert result.passed is True
+
+
+def test_runner_requires_explicit_assertion_result_for_pass(tmp_path: Path) -> None:
+    result = TransmitterRunner(device=FakeTxDevice(), evidence_root=tmp_path).run(
+        _synthetic_waveform(),
+        TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0),
+        dry_run=True,
+        arm_token=None,
+        assertion_name="oracle_result",
+        assertion_passed=False,
+    )
+
+    payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
+    assert result.passed is False
+    assert payload["source_kind"] == "synthetic_vector"
+    assert payload["assertions"][0]["passed"] is False
+    assert payload["safe_failure_reason"] == "oracle_not_evaluated"
 
 
 def test_runner_passes_arm_token_to_device(tmp_path: Path) -> None:
@@ -202,6 +220,7 @@ def test_runner_passes_arm_token_to_device(tmp_path: Path) -> None:
         dry_run=False,
         arm_token=ARM_TOKEN,
         assertion_name="synthetic_vector_generated",
+        assertion_passed=True,
     )
 
     assert device.arm_token == ARM_TOKEN
@@ -219,6 +238,7 @@ def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
         dry_run=True,
         arm_token=None,
         assertion_name="synthetic_vector_generated",
+        assertion_passed=True,
     )
 
     assert device.samples is not None
@@ -236,6 +256,7 @@ def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> 
         dry_run=True,
         arm_token=None,
         assertion_name="synthetic_vector_generated",
+        assertion_passed=True,
     )
 
     assert device.samples is None
@@ -246,7 +267,7 @@ def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> 
 def test_runner_refuses_to_relabel_synthetic_as_official(tmp_path: Path) -> None:
     runner = TransmitterRunner(device=FakeTxDevice(), evidence_root=tmp_path)
     waveform = _synthetic_waveform()
-    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated", assertion_passed=True)
     assert "official" not in result.assertions_path.read_text()
 
 
@@ -257,7 +278,7 @@ def test_runner_rejects_mutated_samples_before_transmit(tmp_path: Path) -> None:
     waveform.samples.flags.writeable = True
     waveform.samples[0] = 0.5 + 0j
 
-    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated", assertion_passed=True)
 
     assert device.samples is None
     assert result.passed is False
@@ -281,7 +302,7 @@ def test_runner_rejects_forged_official_samples_before_transmit(tmp_path: Path) 
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path / "evidence")
 
-    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="official_verified")
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="official_verified", assertion_passed=True)
 
     assert device.samples is None
     assert result.passed is False
@@ -305,6 +326,7 @@ def test_runner_persists_unverified_failure_when_source_changes_during_run(tmp_p
         dry_run=True,
         arm_token=None,
         assertion_name="official_verified",
+        assertion_passed=True,
     )
 
     assert device.calls == ["transmit", "stop"]

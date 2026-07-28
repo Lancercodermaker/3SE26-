@@ -13,11 +13,13 @@ class TransmitterRunner:
         self.device = device
         self.evidence_root = evidence_root
 
-    def run(self, waveform: Waveform, profile: TxProfile, *, dry_run: bool, arm_token: str | None, assertion_name: str) -> EvidenceResult:
+    def run(self, waveform: Waveform, profile: TxProfile, *, dry_run: bool, arm_token: str | None, assertion_name: str, assertion_passed: bool) -> EvidenceResult:
         safe_failure_reason: str | None = None
         failure_error: BaseException | None = None
         transmit_attempted = False
         try:
+            if not isinstance(assertion_passed, bool):
+                raise TypeError("assertion_passed must be boolean")
             if not isinstance(waveform, Waveform):
                 raise TypeError("waveform must be a Waveform")
             verify_waveform_source(waveform)
@@ -48,7 +50,8 @@ class TransmitterRunner:
                     waveform=waveform,
                     profile=profile.__dict__,
                     assertion_name=assertion_name,
-                    passed=True,
+                    passed=assertion_passed,
+                    safe_failure_reason=None if assertion_passed else "oracle_not_evaluated",
                 )
             except BaseException as error:
                 failure_error = error

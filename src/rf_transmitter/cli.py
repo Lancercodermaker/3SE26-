@@ -64,6 +64,11 @@ def main(argv: list[str] | None = None, *, device: TxDevice | None = None) -> in
         dry_run=args.dry_run,
         arm_token=args.arm_token,
         assertion_name=args.assertion_name,
+        assertion_passed=args.dry_run,
     )
     print(result.assertions_path)
     return 0 if result.passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
