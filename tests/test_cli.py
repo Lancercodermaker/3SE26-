@@ -1,4 +1,14 @@
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import rf_transmitter.cli as cli
 from rf_transmitter.cli import build_parser
+from rf_transmitter.device import FakeTxDevice
+from rf_transmitter.synth import load_synthetic_fixture
 
 
 def test_dry_run_is_the_default_and_arm_is_explicit() -> None:
@@ -10,3 +20,190 @@ def test_dry_run_is_the_default_and_arm_is_explicit() -> None:
 def test_non_dry_run_requires_opt_in_flag() -> None:
     args = build_parser().parse_args(["official", "fixtures/manifests/example_official_iq.json", "--transmit", "--arm-token", "I_CONFIRM_CONTROLLED_RF"])
     assert args.dry_run is False
+
+
+def test_parser_exposes_safe_profile_and_evidence_defaults() -> None:
+    args = build_parser().parse_args(["synthetic", "fixtures/synthetic/cross_packet_0a06.json"])
+
+    assert args.evidence_root == Path("evidence")
+    assert args.sample_rate_hz == 1_000_000
+    assert args.center_frequency_hz == 433_200_000
+    assert args.gain_db == -60.0
+    assert args.amplitude == 0.1
+    assert args.bandwidth_hz == 940_000
+    assert args.assertion_name == "synthetic_vector_generated"
+
+
+def test_parser_uses_official_assertion_default_and_allows_override() -> None:
+    official = build_parser().parse_args(["official", "manifest.json"])
+    overridden = build_parser().parse_args(["official", "manifest.json", "--assertion-name", "official_custom"])
+
+    assert official.assertion_name == "official_iq_replayed"
+    assert overridden.assertion_name == "official_custom"
+
+
+def test_loads_the_checked_in_fixture_bytes_and_records_provenance() -> None:
+    path = Path("fixtures/synthetic/cross_packet_0a06.json")
+    waveform = load_synthetic_fixture(path, bandwidth_hz=940_000)
+
+    assert waveform.source_kind == "synthetic_vector"
+    assert waveform.provenance["source_kind"] == "synthetic_vector"
+    assert waveform.provenance["vector_id"] == path.stem
+    assert waveform.provenance["input_path"] == str(path.resolve())
+    assert waveform.provenance["input_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert waveform.provenance["bandwidth_hz"] == 940_000
+    assert waveform.provenance["synthesis_profile"] == "V1.5"
+    assert waveform.provenance["synthesis_version"] == "1"
+    assert waveform.provenance["sample_rate_hz"] == 1_000_000
+    assert waveform.provenance["sps"] == 52
+    assert waveform.provenance["bt"] == 0.35
+    assert waveform.provenance["samples_sha256"] == waveform.samples_sha256
+    assert waveform.samples.size == 2 * 27 * 8 * 52
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "not-json",
+        json.dumps({"payloads_hex": []}),
+        json.dumps({"payloads_hex": ["00"]}),
+        json.dumps({"payloads_hex": ["GG" * 15]}),
+        json.dumps({"payloads_hex": ["00" * 15], "unknown": True}),
+    ],
+)
+def test_rejects_malformed_synthetic_fixtures(tmp_path: Path, contents: str) -> None:
+    fixture = tmp_path / "malformed.json"
+    fixture.write_text(contents, encoding="utf-8")
+
+    with pytest.raises((ValueError, json.JSONDecodeError)):
+        load_synthetic_fixture(fixture)
+
+
+def test_main_synthetic_dry_run_creates_hashed_evidence_and_uses_fake_device(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    device = FakeTxDevice()
+    evidence_root = tmp_path / "evidence"
+
+    result = cli.main(
+        [
+            "synthetic",
+            "fixtures/synthetic/cross_packet_0a06.json",
+            "--evidence-root",
+            str(evidence_root),
+        ],
+        device=device,
+    )
+
+    assert result == 0
+    assert device.calls == ["dry_run", "stop"]
+    assertions = evidence_root / "run-0001" / "assertions.json"
+    payload = json.loads(assertions.read_text(encoding="utf-8"))
+    fixture = Path("fixtures/synthetic/cross_packet_0a06.json")
+    assert payload["source_kind"] == "synthetic_vector"
+    assert payload["input_sha256"] == hashlib.sha256(fixture.read_bytes()).hexdigest()
+    assert payload["samples_sha256"] == payload["provenance"]["samples_sha256"]
+    assert payload["profile"]["bandwidth_hz"] == 940_000
+    assert payload["assertions"] == [{
+        "name": "synthetic_vector_generated",
+        "passed": True,
+        "source_kind": "synthetic_vector",
+        "input_sha256": payload["input_sha256"],
+        "samples_sha256": payload["samples_sha256"],
+    }]
+    assert str(assertions) in capsys.readouterr().out
+
+
+def test_main_official_dry_run_uses_hash_verified_manifest_without_hardware(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recording = tmp_path / "capture.c64"
+    samples = np.array([1 + 0j, -1 + 0j, 0.25 + 0.5j, -0.25 - 0.5j], dtype=np.complex64)
+    recording.write_bytes(samples.tobytes())
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "id": "temporary-official",
+        "source_kind": "official_iq",
+        "path": recording.name,
+        "sha256": hashlib.sha256(recording.read_bytes()).hexdigest(),
+        "sample_rate_hz": 1_000_000,
+        "center_frequency_hz": 433_200_000,
+        "classification": "candidate",
+        "expected": {},
+    }), encoding="utf-8")
+    device = FakeTxDevice()
+
+    def no_hardware(**_: object) -> object:
+        raise AssertionError("PlutoTxDevice must not be created for dry-run")
+
+    monkeypatch.setattr(cli, "PlutoTxDevice", no_hardware)
+    result = cli.main(["official", str(manifest), "--evidence-root", str(tmp_path / "evidence")], device=device)
+
+    assert result == 0
+    assert device.calls == ["dry_run", "stop"]
+    payload = json.loads((tmp_path / "evidence" / "run-0001" / "assertions.json").read_text(encoding="utf-8"))
+    assert payload["source_kind"] == "official_iq"
+    assert payload["input_sha256"] == hashlib.sha256(recording.read_bytes()).hexdigest()
+    assert payload["assertions"][0]["name"] == "official_iq_replayed"
+
+
+def test_main_transmit_rejects_missing_arm_before_constructing_pluto(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recording = tmp_path / "capture.c64"
+    recording.write_bytes(np.ones(4, dtype=np.complex64).tobytes())
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "id": "temporary-official",
+        "source_kind": "official_iq",
+        "path": recording.name,
+        "sha256": hashlib.sha256(recording.read_bytes()).hexdigest(),
+        "sample_rate_hz": 1_000_000,
+        "center_frequency_hz": 433_200_000,
+        "classification": "candidate",
+        "expected": {},
+    }), encoding="utf-8")
+
+    def no_hardware(*_: object, **__: object) -> object:
+        raise AssertionError("PlutoTxDevice must not be constructed before arm validation")
+
+    monkeypatch.setattr(cli, "PlutoTxDevice", no_hardware)
+    with pytest.raises(ValueError, match="arm token"):
+        cli.main(["official", str(manifest), "--transmit", "--evidence-root", str(tmp_path / "evidence")])
+
+
+def test_main_rejects_non_fixed_synthetic_sample_rate_before_constructing_pluto(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_hardware(*_: object, **__: object) -> object:
+        raise AssertionError("PlutoTxDevice must not be constructed for invalid synthetic rate")
+
+    monkeypatch.setattr(cli, "PlutoTxDevice", no_hardware)
+    with pytest.raises(ValueError, match="sample rate"):
+        cli.main([
+            "synthetic",
+            "fixtures/synthetic/cross_packet_0a06.json",
+            "--transmit",
+            "--arm-token",
+            "I_CONFIRM_CONTROLLED_RF",
+            "--sample-rate-hz",
+            "2_000_000",
+            "--evidence-root",
+            str(tmp_path / "evidence"),
+        ])
+
+
+def test_main_synthetic_dry_run_selects_fake_device_without_injection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_hardware(**_: object) -> object:
+        raise AssertionError("PlutoTxDevice must not be created for dry-run")
+
+    monkeypatch.setattr(cli, "PlutoTxDevice", no_hardware)
+    result = cli.main([
+        "synthetic",
+        "fixtures/synthetic/cross_packet_0a06.json",
+        "--evidence-root",
+        str(tmp_path / "evidence"),
+    ])
+
+    assert result == 0
+    assertions = tmp_path / "evidence" / "run-0001" / "assertions.json"
+    assert assertions.exists()
+    assert json.loads(assertions.read_text(encoding="utf-8"))["assertions"][0]["passed"] is True
+
+
+def test_console_script_metadata_points_to_cli_main() -> None:
+    pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+    assert "[project.scripts]" in pyproject
+    assert 'rf-transmitter = "rf_transmitter.cli:main"' in pyproject

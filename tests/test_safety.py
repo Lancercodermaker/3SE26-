@@ -48,6 +48,12 @@ def test_profile_rejects_gain_outside_controlled_pluto_range() -> None:
         validate_request(TxProfile("x", 1_000_000, 433_200_000, 1.0, 1.0, 1.0), dry_run=True, arm_token=None)
 
 
+@pytest.mark.parametrize("bandwidth_hz", [0, 56_000_001])
+def test_profile_rejects_bandwidth_outside_controlled_range(bandwidth_hz: int) -> None:
+    with pytest.raises(SafetyError, match="bandwidth"):
+        validate_request(TxProfile("x", 1_000_000, 433_200_000, -60.0, 1.0, 1.0, bandwidth_hz), dry_run=True, arm_token=None)
+
+
 @pytest.mark.parametrize(
     ("samples", "message"),
     [

@@ -13,6 +13,7 @@ class SafetyError(ValueError):
 ARM_TOKEN = "I_CONFIRM_CONTROLLED_RF"
 PLUTO_MIN_GAIN_DB = -89.75
 PLUTO_MAX_GAIN_DB = 0.0
+PLUTO_MAX_BANDWIDTH_HZ = 56_000_000
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class TxProfile:
     gain_db: float
     amplitude: float
     duration_s: float
+    bandwidth_hz: int = 940_000
 
 
 def require_arm_token(arm_token: str | None) -> None:
@@ -40,6 +42,8 @@ def validate_request(profile: TxProfile, *, dry_run: bool, arm_token: str | None
         raise SafetyError("duration must be between 0.1 and 30 seconds")
     if profile.sample_rate_hz <= 0:
         raise SafetyError("sample rate must be positive")
+    if type(profile.bandwidth_hz) is not int or not 0 < profile.bandwidth_hz <= PLUTO_MAX_BANDWIDTH_HZ:
+        raise SafetyError("bandwidth outside controlled Pluto-safe range")
     if not 400_000_000 <= profile.center_frequency_hz <= 500_000_000:
         raise SafetyError("center frequency outside controlled 400-500 MHz band")
     if not 0.0 < profile.amplitude <= 1.0:

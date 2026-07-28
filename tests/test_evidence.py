@@ -23,8 +23,10 @@ def test_evidence_records_one_boolean_result_per_assertion(tmp_path: Path) -> No
     result = finalize_evidence(tmp_path, waveform=_synthetic_waveform(), profile={}, assertion_name="vector_generated", passed=True)
     payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
     identity = {"source_kind": "synthetic_vector", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()}
+    identity["samples_sha256"] = _synthetic_waveform().samples_sha256
     assert payload["source_kind"] == identity["source_kind"]
     assert payload["input_sha256"] == identity["input_sha256"]
+    assert payload["samples_sha256"] == identity["samples_sha256"]
     assert payload["assertions"] == [{"name": "vector_generated", "passed": True, **identity}]
 
 
@@ -124,3 +126,13 @@ def test_evidence_records_verified_official_identity(tmp_path: Path) -> None:
     assert payload["provenance"]["resample_algorithm"] == "none"
     assert payload["assertions"][0]["source_kind"] == "official_iq"
     assert payload["assertions"][0]["input_sha256"] == input_sha256
+    assert payload["assertions"][0]["samples_sha256"] == waveform.samples_sha256
+
+
+def test_evidence_allocates_the_next_unused_run_directory(tmp_path: Path) -> None:
+    first = finalize_evidence(tmp_path, waveform=_synthetic_waveform(), profile={}, assertion_name="first", passed=True)
+    second = finalize_evidence(tmp_path, waveform=_synthetic_waveform(), profile={}, assertion_name="second", passed=True)
+
+    assert first.run_dir.name == "run-0001"
+    assert second.run_dir.name == "run-0002"
+    assert first.assertions_path != second.assertions_path

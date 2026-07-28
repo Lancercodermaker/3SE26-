@@ -34,6 +34,18 @@ def _json_safe(value: Any, *, label: str) -> Any:
     raise TypeError(f"{label} must be JSON-safe")
 
 
+def _allocate_run_dir(root: Path) -> Path:
+    run_number = 1
+    while True:
+        run_dir = root / f"run-{run_number:04d}"
+        try:
+            run_dir.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            run_number += 1
+            continue
+        return run_dir
+
+
 def finalize_evidence(root: Path, *, waveform: Waveform, profile: Mapping[str, Any], assertion_name: str, passed: bool, safe_failure_reason: str | None = None) -> EvidenceResult:
     if not isinstance(passed, bool):
         raise TypeError("passed must be boolean")
@@ -48,12 +60,12 @@ def finalize_evidence(root: Path, *, waveform: Waveform, profile: Mapping[str, A
         raise ValueError("safe_failure_reason must be a nonempty string")
     if not passed and safe_failure_reason is None:
         raise ValueError("safe_failure_reason is required for a failed assertion")
-    identity = verify_waveform_source(waveform)
-    run_dir = root / "run-0001"
-    run_dir.mkdir(parents=True, exist_ok=False)
+    identity = {**verify_waveform_source(waveform), "samples_sha256": waveform.samples_sha256}
+    run_dir = _allocate_run_dir(root)
     payload = {
         "source_kind": identity["source_kind"],
         "input_sha256": identity["input_sha256"],
+        "samples_sha256": identity["samples_sha256"],
         "profile": normalized_profile,
         "provenance": dict(waveform.provenance),
         "assertions": [{"name": assertion_name, "passed": passed, **identity}],
