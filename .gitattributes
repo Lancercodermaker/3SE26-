@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+# RF recordings and generated evidence are opaque binary artifacts.
+*.c64 binary
+recordings/** binary
+evidence/** binary
+generated_iq/** binary

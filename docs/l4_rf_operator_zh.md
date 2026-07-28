@@ -6,15 +6,15 @@
 
 ## 录波清单校验
 
-确认录波清单的外部路径、格式、采样率、中心频率与 SHA-256；哈希不一致时不得启动发射。
+`official_iq` 必须来自经过 manifest SHA-256 校验的官方录波：先核对 manifest 中的路径、格式、采样率、中心频率和 SHA-256，实际文件哈希不一致时不得启动发射。`synthetic` 输入只能作为 synthetic（`synthetic_vector`）运行，不能改标为 `official_iq`，两类来源必须分别判读。
 
 ## dry-run
 
-先运行 dry-run：`rf-transmitter synthetic fixtures/synthetic/cross_packet_0a06.json`。它只验证参数和证据流程，绝不接触硬件。
+先在仓库根运行当前真实模块入口的 dry-run：`PYTHONPATH=src python -m rf_transmitter.cli synthetic fixtures/synthetic/cross_packet_0a06.json --evidence-root evidence`。dry-run 是默认模式，不带 `--transmit`，只验证参数和证据流程，绝不接触硬件；已安装的 `rf-transmitter` console script 与该模块入口等价。
 
 ## 显式 arm 发射
 
-唯一的发射示例为 `rf-transmitter official fixtures/manifests/example_official_iq.json --transmit --arm-token I_CONFIRM_CONTROLLED_RF`。此命令须在受控链路准备完毕并取得单独操作员授权后才可执行。
+实际 RF 发射必须显式传入 `--transmit` 和精确 arm token `I_CONFIRM_CONTROLLED_RF`。唯一的发射示例为 `PYTHONPATH=src python -m rf_transmitter.cli official fixtures/manifests/example_official_iq.json --transmit --arm-token I_CONFIRM_CONTROLLED_RF`；此命令须在受控链路准备完毕并取得单独操作员授权后才可执行。本 Task 5 不得执行该命令，也不授权实际 RF 发射。
 
 ## T2 接收端/协议切片联调
 
@@ -22,11 +22,11 @@
 
 ## 证据判读
 
-每次运行以 `assertions.json` 为唯一 PASS/FAIL 来源，必须保留输入哈希、TX profile、来源分类、停止原因和接收端/协议切片输出。
+每次运行以 `assertions.json` 为唯一 PASS/FAIL 机器证据，必须保留输入哈希、TX profile、来源分类、停止原因和接收端/协议切片输出。日志、终端输出或人工描述不能替代它。
 
 ## 紧急停止
 
-发现设备、接收或链路异常时立即停止输出，保存安全失败原因，再冻结证据；不得在未检查前重复 arm。
+发现设备、接收或链路异常时立即停止输出，保存安全失败原因，再冻结证据；设备发送异常（device error）或停止异常（stop error）都必须固化 `assertions.json` 的 FAIL 证据，CLI 以非零退出（non-zero exit）结束；不得在未检查前重复 arm。
 
 ## 禁止的结论
 
