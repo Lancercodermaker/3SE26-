@@ -21,6 +21,7 @@ def _synthetic_waveform() -> Waveform:
 
 def test_evidence_records_one_boolean_result_per_assertion(tmp_path: Path) -> None:
     result = finalize_evidence(tmp_path, waveform=_synthetic_waveform(), profile={}, assertion_name="vector_generated", passed=True)
+    assert result.passed is True
     payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
     identity = {"source_kind": "synthetic_vector", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()}
     identity["samples_sha256"] = _synthetic_waveform().samples_sha256
@@ -32,8 +33,17 @@ def test_evidence_records_one_boolean_result_per_assertion(tmp_path: Path) -> No
 
 def test_fault_evidence_records_safe_failure_reason(tmp_path: Path) -> None:
     result = finalize_evidence(tmp_path, waveform=_synthetic_waveform(), profile={}, assertion_name="hash_verified", passed=False, safe_failure_reason="sha256_mismatch")
+    assert result.passed is False
     payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
     assert payload["safe_failure_reason"] == "sha256_mismatch"
+    assert payload["assertions"] == [{
+        "name": "hash_verified",
+        "passed": False,
+        "source_kind": "synthetic_vector",
+        "input_sha256": hashlib.sha256(b"cross-packet").hexdigest(),
+        "samples_sha256": _synthetic_waveform().samples_sha256,
+    }]
+    assert "passed" not in payload
 
 
 def test_evidence_rejects_non_boolean_assertion_before_writing(tmp_path: Path) -> None:

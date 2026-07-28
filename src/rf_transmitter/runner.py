@@ -25,8 +25,21 @@ class TransmitterRunner:
         samples = waveform.samples[:sample_count]
         if samples.size == 0:
             raise SafetyError("waveform samples must not be empty")
+        safe_failure_reason: str | None = None
         try:
             self.device.transmit(samples * profile.amplitude, dry_run=dry_run, arm_token=arm_token)
-        finally:
+        except BaseException:
+            safe_failure_reason = "device_transmit_error"
+        try:
             self.device.stop()
-        return finalize_evidence(self.evidence_root, waveform=waveform, profile=profile.__dict__, assertion_name=assertion_name, passed=True)
+        except BaseException:
+            safe_failure_reason = "device_stop_error"
+        passed = safe_failure_reason is None
+        return finalize_evidence(
+            self.evidence_root,
+            waveform=waveform,
+            profile=profile.__dict__,
+            assertion_name=assertion_name,
+            passed=passed,
+            safe_failure_reason=safe_failure_reason,
+        )

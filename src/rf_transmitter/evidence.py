@@ -13,6 +13,7 @@ from rf_transmitter.models import Waveform
 class EvidenceResult:
     run_dir: Path
     assertions_path: Path
+    passed: bool = True
 
 
 def _json_safe(value: Any, *, label: str) -> Any:
@@ -73,4 +74,4 @@ def finalize_evidence(root: Path, *, waveform: Waveform, profile: Mapping[str, A
     }
     assertions = run_dir / "assertions.json"
     assertions.write_text(json.dumps(payload, indent=2, sort_keys=True, allow_nan=False), encoding="utf-8")
-    return EvidenceResult(run_dir, assertions)
+    return EvidenceResult(run_dir, assertions, passed)

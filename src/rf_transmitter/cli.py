@@ -66,4 +66,4 @@ def main(argv: list[str] | None = None, *, device: TxDevice | None = None) -> in
         assertion_name=args.assertion_name,
     )
     print(result.assertions_path)
-    return 0
+    return 0 if result.passed else 1

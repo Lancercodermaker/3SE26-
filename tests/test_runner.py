@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import rf_transmitter.runner as runner_module
 from rf_transmitter.device import FakeTxDevice
 from rf_transmitter.models import Waveform
 from rf_transmitter.manifest import load_official_iq_manifest
@@ -28,6 +29,50 @@ class RecordingTxDevice:
         self.stopped = True
 
 
+class FailingTxDevice:
+    def __init__(self, *, transmit_error: bool = False, stop_error: bool = False) -> None:
+        self.transmit_error = transmit_error
+        self.stop_error = stop_error
+        self.calls: list[str] = []
+
+    def transmit(self, samples: np.ndarray, *, dry_run: bool, arm_token: str | None) -> None:
+        self.calls.append("transmit")
+        if self.transmit_error:
+            raise RuntimeError("transmit should not escape")
+
+    def stop(self) -> None:
+        self.calls.append("stop")
+        if self.stop_error:
+            raise RuntimeError("stop should not escape")
+
+
+class BaseExceptionTxDevice:
+    def __init__(self, *, transmit_error: BaseException, stop_error: BaseException | None = None) -> None:
+        self.transmit_error = transmit_error
+        self.stop_error = stop_error
+        self.calls: list[str] = []
+
+    def transmit(self, samples: np.ndarray, *, dry_run: bool, arm_token: str | None) -> None:
+        self.calls.append("transmit")
+        raise self.transmit_error
+
+    def stop(self) -> None:
+        self.calls.append("stop")
+        if self.stop_error is not None:
+            raise self.stop_error
+
+
+class EventTxDevice:
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+
+    def transmit(self, samples: np.ndarray, *, dry_run: bool, arm_token: str | None) -> None:
+        self.events.append("transmit")
+
+    def stop(self) -> None:
+        self.events.append("stop")
+
+
 def _synthetic_waveform(size: int = 8) -> Waveform:
     return Waveform(np.ones(size, dtype=np.complex64), 1_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()})
 
@@ -39,6 +84,97 @@ def test_runner_stops_device_before_finalizing_evidence(tmp_path: Path) -> None:
     result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
     assert device.calls == ["dry_run", "stop"]
     assert json.loads(result.assertions_path.read_text())["source_kind"] == "synthetic_vector"
+
+
+def test_runner_persists_failure_evidence_when_transmit_raises(tmp_path: Path) -> None:
+    device = FailingTxDevice(transmit_error=True)
+    runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+
+    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="transmit")
+
+    assert device.calls == ["transmit", "stop"]
+    assert result.passed is False
+    payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
+    assert payload["safe_failure_reason"] == "device_transmit_error"
+    assert payload["assertions"][0]["passed"] is False
+
+
+def test_runner_persists_failure_evidence_when_stop_raises(tmp_path: Path) -> None:
+    device = FailingTxDevice(stop_error=True)
+    runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+
+    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="stop")
+
+    assert device.calls == ["transmit", "stop"]
+    assert result.passed is False
+    assert json.loads(result.assertions_path.read_text(encoding="utf-8"))["safe_failure_reason"] == "device_stop_error"
+
+
+def test_runner_uses_stop_failure_reason_when_transmit_and_stop_raise(tmp_path: Path) -> None:
+    device = FailingTxDevice(transmit_error=True, stop_error=True)
+    runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+
+    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="both")
+
+    assert device.calls == ["transmit", "stop"]
+    assert result.passed is False
+    assert json.loads(result.assertions_path.read_text(encoding="utf-8"))["safe_failure_reason"] == "device_stop_error"
+
+
+@pytest.mark.parametrize(
+    "transmit_error",
+    [KeyboardInterrupt("interrupt"), SystemExit("exit")],
+    ids=["keyboard-interrupt", "system-exit"],
+)
+def test_runner_finalizes_evidence_when_transmit_raises_base_exception(tmp_path: Path, transmit_error: BaseException) -> None:
+    device = BaseExceptionTxDevice(transmit_error=transmit_error)
+    runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+
+    try:
+        result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="base_exception")
+    except BaseException as error:
+        pytest.fail(f"runner leaked {type(error).__name__}")
+
+    assert device.calls == ["transmit", "stop"]
+    assert result.passed is False
+    payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
+    assert payload["assertions"][0]["passed"] is False
+    assert payload["safe_failure_reason"] == "device_transmit_error"
+
+
+def test_runner_prefers_stop_failure_reason_when_base_exception_and_stop_raise(tmp_path: Path) -> None:
+    device = BaseExceptionTxDevice(transmit_error=KeyboardInterrupt("interrupt"), stop_error=SystemExit("stop exit"))
+    runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+
+    try:
+        result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="base_and_stop")
+    except BaseException as error:
+        pytest.fail(f"runner leaked {type(error).__name__}")
+
+    assert device.calls == ["transmit", "stop"]
+    assert result.passed is False
+    assert json.loads(result.assertions_path.read_text(encoding="utf-8"))["safe_failure_reason"] == "device_stop_error"
+
+
+def test_runner_stops_before_finalizing_success_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    events: list[str] = []
+    original_finalize = runner_module.finalize_evidence
+
+    def record_finalize(*args: object, **kwargs: object):
+        events.append("evidence")
+        return original_finalize(*args, **kwargs)
+
+    monkeypatch.setattr(runner_module, "finalize_evidence", record_finalize)
+    result = TransmitterRunner(device=EventTxDevice(events), evidence_root=tmp_path).run(
+        _synthetic_waveform(),
+        TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0),
+        dry_run=True,
+        arm_token=None,
+        assertion_name="success",
+    )
+
+    assert events == ["transmit", "stop", "evidence"]
+    assert result.passed is True
 
 
 def test_runner_passes_arm_token_to_device(tmp_path: Path) -> None:

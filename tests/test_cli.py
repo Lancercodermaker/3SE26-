@@ -11,6 +11,18 @@ from rf_transmitter.device import FakeTxDevice
 from rf_transmitter.synth import load_synthetic_fixture
 
 
+class FailingTxDevice:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def transmit(self, samples: np.ndarray, *, dry_run: bool, arm_token: str | None) -> None:
+        self.calls.append("transmit")
+        raise RuntimeError("device failure")
+
+    def stop(self) -> None:
+        self.calls.append("stop")
+
+
 def test_dry_run_is_the_default_and_arm_is_explicit() -> None:
     args = build_parser().parse_args(["synthetic", "fixtures/synthetic/cross_packet_0a06.json"])
     assert args.dry_run is True
@@ -110,6 +122,29 @@ def test_main_synthetic_dry_run_creates_hashed_evidence_and_uses_fake_device(tmp
         "samples_sha256": payload["samples_sha256"],
     }]
     assert str(assertions) in capsys.readouterr().out
+
+
+def test_main_returns_one_and_prints_finalized_failure_evidence(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    device = FailingTxDevice()
+    evidence_root = tmp_path / "evidence"
+
+    result = cli.main(
+        [
+            "synthetic",
+            "fixtures/synthetic/cross_packet_0a06.json",
+            "--evidence-root",
+            str(evidence_root),
+        ],
+        device=device,
+    )
+
+    assertions = evidence_root / "run-0001" / "assertions.json"
+    assert result == 1
+    assert device.calls == ["transmit", "stop"]
+    assert str(assertions) in capsys.readouterr().out
+    payload = json.loads(assertions.read_text(encoding="utf-8"))
+    assert payload["assertions"][0]["passed"] is False
+    assert payload["safe_failure_reason"] == "device_transmit_error"
 
 
 def test_main_official_dry_run_uses_hash_verified_manifest_without_hardware(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
