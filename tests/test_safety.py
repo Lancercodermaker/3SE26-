@@ -1,3 +1,5 @@
+import hashlib
+
 import numpy as np
 import pytest
 
@@ -55,12 +57,12 @@ def test_profile_rejects_gain_outside_controlled_pluto_range() -> None:
     ],
 )
 def test_waveform_rejects_invalid_iq_samples(samples: np.ndarray, message: str) -> None:
-    waveform = Waveform(samples, 1_000_000, "synthetic_vector", {})
+    waveform = Waveform(samples, 1_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "safety-test", "input_sha256": hashlib.sha256(b"safety-test").hexdigest()})
     with pytest.raises(SafetyError, match=message):
         validate_waveform(waveform, expected_sample_rate_hz=1_000_000)
 
 
 def test_waveform_rejects_sample_rate_mismatch() -> None:
-    waveform = Waveform(np.ones(4, dtype=np.complex64), 2_000_000, "synthetic_vector", {})
+    waveform = Waveform(np.ones(4, dtype=np.complex64), 2_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "safety-test", "input_sha256": hashlib.sha256(b"safety-test").hexdigest()})
     with pytest.raises(SafetyError, match="sample rate"):
         validate_waveform(waveform, expected_sample_rate_hz=1_000_000)

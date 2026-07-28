@@ -1,4 +1,5 @@
 import json
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -6,6 +7,7 @@ import pytest
 
 from rf_transmitter.device import FakeTxDevice
 from rf_transmitter.models import Waveform
+from rf_transmitter.manifest import load_official_iq_manifest
 from rf_transmitter.runner import TransmitterRunner
 from rf_transmitter.safety import ARM_TOKEN, TxProfile
 
@@ -26,10 +28,14 @@ class RecordingTxDevice:
         self.stopped = True
 
 
+def _synthetic_waveform(size: int = 8) -> Waveform:
+    return Waveform(np.ones(size, dtype=np.complex64), 1_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()})
+
+
 def test_runner_stops_device_before_finalizing_evidence(tmp_path: Path) -> None:
     device = FakeTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
-    waveform = Waveform(np.ones(8, dtype=np.complex64), 1_000_000, "synthetic_vector", {"vector_id": "cross-packet"})
+    waveform = _synthetic_waveform()
     result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
     assert device.calls == ["dry_run", "stop"]
     assert json.loads(result.assertions_path.read_text())["source_kind"] == "synthetic_vector"
@@ -38,7 +44,7 @@ def test_runner_stops_device_before_finalizing_evidence(tmp_path: Path) -> None:
 def test_runner_passes_arm_token_to_device(tmp_path: Path) -> None:
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
-    waveform = Waveform(np.ones(8, dtype=np.complex64), 1_000_000, "synthetic_vector", {})
+    waveform = _synthetic_waveform()
 
     runner.run(
         waveform,
@@ -55,7 +61,7 @@ def test_runner_passes_arm_token_to_device(tmp_path: Path) -> None:
 def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
-    waveform = Waveform(np.ones(200_000, dtype=np.complex64), 1_000_000, "synthetic_vector", {})
+    waveform = _synthetic_waveform(200_000)
 
     runner.run(
         waveform,
@@ -72,7 +78,7 @@ def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
 def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> None:
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
-    waveform = Waveform(np.ones(8, dtype=np.complex64), 2_000_000, "synthetic_vector", {})
+    waveform = Waveform(np.ones(8, dtype=np.complex64), 2_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()})
 
     with pytest.raises(ValueError, match="sample rate"):
         runner.run(
@@ -88,6 +94,42 @@ def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> 
 
 def test_runner_refuses_to_relabel_synthetic_as_official(tmp_path: Path) -> None:
     runner = TransmitterRunner(device=FakeTxDevice(), evidence_root=tmp_path)
-    waveform = Waveform(np.ones(8, dtype=np.complex64), 1_000_000, "synthetic_vector", {})
+    waveform = _synthetic_waveform()
     result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
     assert "official" not in result.assertions_path.read_text()
+
+
+def test_runner_rejects_mutated_samples_before_transmit(tmp_path: Path) -> None:
+    device = RecordingTxDevice()
+    runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+    waveform = _synthetic_waveform()
+    waveform.samples.flags.writeable = True
+    waveform.samples[0] = 0.5 + 0j
+
+    with pytest.raises(ValueError, match="digest"):
+        runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="synthetic_vector_generated")
+
+    assert device.samples is None
+
+
+def test_runner_rejects_forged_official_samples_before_transmit(tmp_path: Path) -> None:
+    recording = tmp_path / "official.c64"
+    source = np.arange(8, dtype=np.float32).astype(np.complex64)
+    source.tofile(recording)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"id": "oracle-1", "source_kind": "official_iq", "path": recording.name, "sha256": hashlib.sha256(recording.read_bytes()).hexdigest(), "sample_rate_hz": 1_000_000, "center_frequency_hz": 433_200_000, "classification": "candidate", "expected": {}}), encoding="utf-8")
+    official_input = load_official_iq_manifest(manifest)
+    waveform = Waveform(
+        np.full(8, 0.5 + 0j, dtype=np.complex64),
+        1_000_000,
+        "official_iq",
+        {"source_kind": "official_iq", "manifest_id": official_input.id, "input_sha256": official_input.sha256, "input_path": str(recording.resolve()), "resample": "none", "resample_algorithm": "none", "resample_version": "1", "output_sample_count": 8},
+        official_input,
+    )
+    device = RecordingTxDevice()
+    runner = TransmitterRunner(device=device, evidence_root=tmp_path / "evidence")
+
+    with pytest.raises(ValueError, match="samples"):
+        runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="official_verified")
+
+    assert device.samples is None
