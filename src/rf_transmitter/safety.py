@@ -1,8 +1,18 @@
+import math
 from dataclasses import dataclass
+
+import numpy as np
+
+from rf_transmitter.models import Waveform
 
 
 class SafetyError(ValueError):
     pass
+
+
+ARM_TOKEN = "I_CONFIRM_CONTROLLED_RF"
+PLUTO_MIN_GAIN_DB = -89.75
+PLUTO_MAX_GAIN_DB = 0.0
 
 
 @dataclass(frozen=True)
@@ -15,12 +25,42 @@ class TxProfile:
     duration_s: float
 
 
+def require_arm_token(arm_token: str | None) -> None:
+    if arm_token != ARM_TOKEN:
+        raise SafetyError("explicit arm token required for transmit")
+
+
+def validate_gain(gain_db: float) -> None:
+    if not math.isfinite(gain_db) or not PLUTO_MIN_GAIN_DB <= gain_db <= PLUTO_MAX_GAIN_DB:
+        raise SafetyError("gain outside controlled Pluto-safe range")
+
+
 def validate_request(profile: TxProfile, *, dry_run: bool, arm_token: str | None) -> None:
     if not 0.1 <= profile.duration_s <= 30.0:
         raise SafetyError("duration must be between 0.1 and 30 seconds")
+    if profile.sample_rate_hz <= 0:
+        raise SafetyError("sample rate must be positive")
     if not 400_000_000 <= profile.center_frequency_hz <= 500_000_000:
         raise SafetyError("center frequency outside controlled 400-500 MHz band")
     if not 0.0 < profile.amplitude <= 1.0:
         raise SafetyError("amplitude must be in (0, 1]")
-    if not dry_run and arm_token != "I_CONFIRM_CONTROLLED_RF":
-        raise SafetyError("explicit arm token required for transmit")
+    validate_gain(profile.gain_db)
+    if not dry_run:
+        require_arm_token(arm_token)
+
+
+def validate_iq_samples(samples: np.ndarray) -> None:
+    if not isinstance(samples, np.ndarray) or samples.ndim != 1 or not np.iscomplexobj(samples):
+        raise SafetyError("IQ samples must be a one-dimensional complex array")
+    if samples.size == 0:
+        raise SafetyError("waveform samples must not be empty")
+    if not np.isfinite(samples).all():
+        raise SafetyError("IQ samples must be finite")
+    if np.max(np.abs(samples)) > 1.0:
+        raise SafetyError("IQ sample peak magnitude must be at most 1")
+
+
+def validate_waveform(waveform: Waveform, *, expected_sample_rate_hz: int) -> None:
+    if waveform.sample_rate_hz != expected_sample_rate_hz:
+        raise SafetyError("waveform sample rate does not match transmit profile sample rate")
+    validate_iq_samples(waveform.samples)
