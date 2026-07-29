@@ -6,7 +6,7 @@
 
 ## 录波清单校验
 
-`official_iq` 必须来自经过 manifest SHA-256 校验的官方录波：先核对 manifest 中的路径、格式、采样率、中心频率和 SHA-256，实际文件哈希不一致时不得启动发射。`synthetic` 输入只能作为 synthetic（`synthetic_vector`）运行，不能改标为 `official_iq`，两类来源必须分别判读。
+`official_iq` 必须来自经过 manifest SHA-256 校验的官方录波：先核对 manifest 中的路径、格式、采样率、中心频率和 SHA-256，实际文件哈希不一致时不得启动发射。`synthetic` 输入只能由 fixture loader 读取并作为 synthetic（`synthetic_vector`）运行，不能改标为 `official_iq`，两类来源必须分别判读。手工构造 synthetic provenance 不得进入 PASS evidence。
 
 ## dry-run
 
@@ -15,6 +15,12 @@
 ## 显式 arm 发射
 
 实际 RF 发射必须显式传入 `--transmit` 和精确 arm token `I_CONFIRM_CONTROLLED_RF`。唯一的发射示例为 `PYTHONPATH=src python -m rf_transmitter.cli official fixtures/manifests/example_official_iq.json --transmit --arm-token I_CONFIRM_CONTROLLED_RF`；此命令须在受控链路准备完毕并取得单独操作员授权后才可执行。本 Task 5 不得执行该命令，也不授权实际 RF 发射。
+
+## 结果语义
+
+runner 必须接收显式的 assertion result，不能把“设备没有抛异常”自动当作 PASS。dry-run 的 PASS 只表示本地 loader、参数和 evidence 流程完成，不表示接收端或 RF oracle 通过；真实 `--transmit` 路径在本包没有接收端 oracle 时使用 `oracle_not_evaluated` 固化 FAIL，等待外部裁判/接收端提供明确结果。
+
+manifest、波形、参数或证据复核失败也必须生成 `assertions.json`。无法验证来源时，证据使用 `source_verification=unverified`，不得填写未经验证的输入哈希或 source kind；CLI 以非零退出。
 
 ## T2 接收端/协议切片联调
 
