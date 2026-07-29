@@ -14,6 +14,7 @@ SourceKind = Literal["official_iq", "synthetic_vector"]
 Classification = Literal["confirmed_oracle", "candidate", "context_negative", "fault"]
 _SOURCE_KINDS = frozenset(("official_iq", "synthetic_vector"))
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_SYNTHETIC_CAPABILITY_TOKEN = object()
 
 
 class ProvenanceError(ValueError):
@@ -64,6 +65,52 @@ class OfficialIqInput(_OfficialIqInputBase):
         raise TypeError("OfficialIqInput._replace is disabled")
 
 
+class SyntheticFixtureInput:
+    __slots__ = ("path", "vector_id", "sha256", "bandwidth_hz", "synthesis_profile", "synthesis_version", "sample_rate_hz", "sps", "bt", "samples_sha256")
+
+    def __new__(
+        cls,
+        path: Path,
+        vector_id: str,
+        sha256: str,
+        bandwidth_hz: float,
+        synthesis_profile: str,
+        synthesis_version: str,
+        sample_rate_hz: int,
+        sps: int,
+        bt: float,
+        samples_sha256: str,
+        *,
+        _token: object | None = None,
+    ) -> "SyntheticFixtureInput":
+        if _token is not _SYNTHETIC_CAPABILITY_TOKEN:
+            raise TypeError("SyntheticFixtureInput is created only by the fixture loader")
+        self = super().__new__(cls)
+        self.path = path
+        self.vector_id = vector_id
+        self.sha256 = sha256
+        self.bandwidth_hz = bandwidth_hz
+        self.synthesis_profile = synthesis_profile
+        self.synthesis_version = synthesis_version
+        self.sample_rate_hz = sample_rate_hz
+        self.sps = sps
+        self.bt = bt
+        self.samples_sha256 = samples_sha256
+        return self
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if hasattr(self, name):
+            raise AttributeError("SyntheticFixtureInput is immutable")
+        object.__setattr__(self, name, value)
+
+    def __eq__(self, other: object) -> bool:
+        return type(other) is type(self) and all(getattr(self, field) == getattr(other, field) for field in self.__slots__)
+
+
+def _make_synthetic_fixture_input(**kwargs: Any) -> SyntheticFixtureInput:
+    return SyntheticFixtureInput(**kwargs, _token=_SYNTHETIC_CAPABILITY_TOKEN)
+
+
 def _is_official_input(value: object) -> bool:
     return type(value) is OfficialIqInput
 
@@ -73,6 +120,12 @@ def _validate_official_input_structure(value: object) -> OfficialIqInput:
         raise ProvenanceError("official provenance requires an OfficialIqInput source capability")
     if not isinstance(value.manifest_path, Path):
         raise ProvenanceError("official provenance requires a manifest_path source capability")
+    return value
+
+
+def _validate_synthetic_input_structure(value: object) -> SyntheticFixtureInput:
+    if type(value) is not SyntheticFixtureInput:
+        raise ProvenanceError("synthetic provenance requires a fixture-loader source capability")
     return value
 
 
@@ -97,11 +150,27 @@ def source_identity(source_kind: SourceKind, provenance: Mapping[str, Any], sour
         if manifest_id != official_input.id or input_sha256 != official_input.sha256 or input_path != str(official_input.path):
             raise ProvenanceError("official provenance does not match source capability")
     else:
-        if source_capability is not None:
-            raise ProvenanceError("synthetic provenance cannot carry an official source capability")
         vector_id = normalized.get("vector_id")
         if not isinstance(vector_id, str) or not vector_id.strip():
             raise ProvenanceError("invalid synthetic_vector provenance vector_id")
+        if source_capability is None:
+            return identity
+        synthetic_input = _validate_synthetic_input_structure(source_capability)
+        if vector_id != synthetic_input.vector_id:
+            raise ProvenanceError("invalid synthetic_vector provenance vector_id")
+        if normalized.get("input_path") != str(synthetic_input.path) or input_sha256 != synthetic_input.sha256:
+            raise ProvenanceError("synthetic provenance does not match source capability")
+        for key, expected in (
+            ("bandwidth_hz", synthetic_input.bandwidth_hz),
+            ("synthesis_profile", synthetic_input.synthesis_profile),
+            ("synthesis_version", synthetic_input.synthesis_version),
+            ("sample_rate_hz", synthetic_input.sample_rate_hz),
+            ("sps", synthetic_input.sps),
+            ("bt", synthetic_input.bt),
+            ("samples_sha256", synthetic_input.samples_sha256),
+        ):
+            if normalized.get(key) != expected:
+                raise ProvenanceError("synthetic provenance does not match source capability")
     return identity
 
 

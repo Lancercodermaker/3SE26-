@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from rf_transmitter.airframe import INTERFERENCE_ACCESS_CODE, build_air_packet
-from rf_transmitter.models import Waveform
+from rf_transmitter.models import SyntheticFixtureInput, Waveform, _make_synthetic_fixture_input, source_identity
 
 
 _PAYLOAD_HEX_RE = re.compile(r"^[0-9a-fA-F]{30}$")
@@ -79,4 +79,31 @@ def load_synthetic_fixture(path: Path, bandwidth_hz: float = 940_000) -> Wavefor
         "bt": 0.35,
         "samples_sha256": samples_sha256,
     }
-    return Waveform(samples, 1_000_000, "synthetic_vector", provenance, samples_sha256=samples_sha256)
+    capability = _make_synthetic_fixture_input(
+        path=resolved_path,
+        vector_id=fixture_path.stem,
+        sha256=provenance["input_sha256"],
+        bandwidth_hz=bandwidth_hz,
+        synthesis_profile="V1.5",
+        synthesis_version="1",
+        sample_rate_hz=1_000_000,
+        sps=52,
+        bt=0.35,
+        samples_sha256=samples_sha256,
+    )
+    return Waveform(samples, 1_000_000, "synthetic_vector", provenance, capability, samples_sha256=samples_sha256)
+
+
+def verify_synthetic_waveform(waveform: Waveform) -> dict[str, str]:
+    if type(waveform) is not Waveform or waveform.source_kind != "synthetic_vector":
+        raise TypeError("verify_synthetic_waveform requires a synthetic Waveform")
+    waveform.validate_samples()
+    capability = waveform.source_capability
+    if type(capability) is not SyntheticFixtureInput:
+        raise ValueError("synthetic waveform is not fixture-loader backed")
+    expected = load_synthetic_fixture(capability.path, bandwidth_hz=capability.bandwidth_hz)
+    if expected.source_capability != capability:
+        raise ValueError("synthetic fixture changed since load")
+    if expected.samples.size != waveform.samples.size or expected.samples_sha256 != waveform.samples_sha256:
+        raise ValueError("synthetic waveform samples do not match fixture")
+    return source_identity(waveform.source_kind, waveform.provenance, capability)

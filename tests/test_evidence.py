@@ -8,22 +8,18 @@ import pytest
 from rf_transmitter.manifest import load_official_iq_manifest
 from rf_transmitter.evidence import finalize_evidence
 from rf_transmitter.models import OfficialIqInput, Waveform
+from rf_transmitter.synth import load_synthetic_fixture
 
 
 def _synthetic_waveform() -> Waveform:
-    return Waveform(
-        np.ones(8, dtype=np.complex64),
-        1_000_000,
-        "synthetic_vector",
-        {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()},
-    )
+    return load_synthetic_fixture(Path("fixtures/synthetic/cross_packet_0a06.json"))
 
 
 def test_evidence_records_one_boolean_result_per_assertion(tmp_path: Path) -> None:
     result = finalize_evidence(tmp_path, waveform=_synthetic_waveform(), profile={}, assertion_name="vector_generated", passed=True)
     assert result.passed is True
     payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
-    identity = {"source_kind": "synthetic_vector", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()}
+    identity = {"source_kind": "synthetic_vector", "input_sha256": hashlib.sha256(Path("fixtures/synthetic/cross_packet_0a06.json").read_bytes()).hexdigest()}
     identity["samples_sha256"] = _synthetic_waveform().samples_sha256
     assert payload["source_kind"] == identity["source_kind"]
     assert payload["input_sha256"] == identity["input_sha256"]
@@ -40,7 +36,7 @@ def test_fault_evidence_records_safe_failure_reason(tmp_path: Path) -> None:
         "name": "hash_verified",
         "passed": False,
         "source_kind": "synthetic_vector",
-        "input_sha256": hashlib.sha256(b"cross-packet").hexdigest(),
+        "input_sha256": hashlib.sha256(Path("fixtures/synthetic/cross_packet_0a06.json").read_bytes()).hexdigest(),
         "samples_sha256": _synthetic_waveform().samples_sha256,
     }]
     assert "passed" not in payload
@@ -63,6 +59,19 @@ def test_waveform_provenance_cannot_be_replaced_before_evidence(tmp_path: Path) 
 def test_evidence_rejects_official_provenance_without_loader_capability(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="capability"):
         Waveform(np.ones(8, dtype=np.complex64), 1_000_000, "official_iq", {"source_kind": "official_iq", "manifest_id": "forged", "input_sha256": "0" * 64, "input_path": "/forged.c64", "resample": "none"})
+    assert not (tmp_path / "run-0001").exists()
+
+
+def test_evidence_rejects_synthetic_waveform_without_fixture_loader_capability(tmp_path: Path) -> None:
+    waveform = Waveform(
+        np.ones(8, dtype=np.complex64),
+        1_000_000,
+        "synthetic_vector",
+        {"source_kind": "synthetic_vector", "vector_id": "manual", "input_sha256": "0" * 64},
+    )
+
+    with pytest.raises(ValueError, match="fixture-loader"):
+        finalize_evidence(tmp_path, waveform=waveform, profile={}, assertion_name="manual", passed=True)
     assert not (tmp_path / "run-0001").exists()
 
 

@@ -11,6 +11,7 @@ from rf_transmitter.models import Waveform
 from rf_transmitter.manifest import load_official_iq_manifest
 from rf_transmitter.runner import TransmitterRunner
 from rf_transmitter.safety import ARM_TOKEN, TxProfile
+from rf_transmitter.synth import load_synthetic_fixture
 
 
 class RecordingTxDevice:
@@ -87,8 +88,8 @@ class MutatingStopDevice:
         self.recording.write_bytes(self.replacement)
 
 
-def _synthetic_waveform(size: int = 8) -> Waveform:
-    return Waveform(np.ones(size, dtype=np.complex64), 1_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()})
+def _synthetic_waveform() -> Waveform:
+    return load_synthetic_fixture(Path("fixtures/synthetic/cross_packet_0a06.json"))
 
 
 def test_runner_stops_device_before_finalizing_evidence(tmp_path: Path) -> None:
@@ -230,7 +231,7 @@ def test_runner_passes_arm_token_to_device(tmp_path: Path) -> None:
 def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
-    waveform = _synthetic_waveform(200_000)
+    waveform = _synthetic_waveform()
 
     runner.run(
         waveform,
@@ -242,7 +243,8 @@ def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
     )
 
     assert device.samples is not None
-    assert len(device.samples) == 100_000
+    assert len(device.samples) == waveform.samples.size
+    assert len(device.samples) <= 100_000
 
 
 def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> None:

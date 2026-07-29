@@ -76,8 +76,9 @@ def verify_waveform_source(waveform: Waveform) -> dict[str, str]:
         raise TypeError("waveform must be a Waveform")
     if waveform.source_kind == "official_iq":
         return verify_official_waveform(waveform)
-    waveform.validate_samples()
-    return source_identity(waveform.source_kind, waveform.provenance, waveform.source_capability)
+    from rf_transmitter.synth import verify_synthetic_waveform
+
+    return verify_synthetic_waveform(waveform)
 
 
 def prepare_official_waveform(official_input: OfficialIqInput, *, output_rate_hz: int) -> Waveform:
