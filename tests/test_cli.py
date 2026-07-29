@@ -46,6 +46,7 @@ def test_parser_exposes_safe_profile_and_evidence_defaults() -> None:
     assert args.gain_db == -60.0
     assert args.amplitude == 0.1
     assert args.bandwidth_hz == 940_000
+    assert args.oracle_result == "not_evaluated"
     assert args.assertion_name == "synthetic_vector_generated"
 
 
@@ -102,6 +103,8 @@ def test_main_synthetic_dry_run_creates_hashed_evidence_and_uses_fake_device(tmp
         [
             "synthetic",
             "fixtures/synthetic/cross_packet_0a06.json",
+            "--oracle-result",
+            "pass",
             "--evidence-root",
             str(evidence_root),
         ],
@@ -125,6 +128,62 @@ def test_main_synthetic_dry_run_creates_hashed_evidence_and_uses_fake_device(tmp
         "samples_sha256": payload["samples_sha256"],
     }]
     assert str(assertions) in capsys.readouterr().out
+
+
+def test_main_defaults_to_not_evaluated_and_persists_failure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    result = cli.main([
+        "synthetic",
+        "fixtures/synthetic/cross_packet_0a06.json",
+        "--evidence-root",
+        str(tmp_path / "evidence"),
+    ])
+
+    assertions = tmp_path / "evidence" / "run-0001" / "assertions.json"
+    assert result == 1
+    assert str(assertions) in capsys.readouterr().out
+    payload = json.loads(assertions.read_text(encoding="utf-8"))
+    assert payload["safe_failure_reason"] == "oracle_not_evaluated"
+    assert payload["assertions"][0]["passed"] is False
+
+
+def test_main_loader_failure_persists_failure_evidence(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    result = cli.main([
+        "synthetic",
+        str(tmp_path / "missing.json"),
+        "--evidence-root",
+        str(tmp_path / "evidence"),
+    ])
+
+    assertions = tmp_path / "evidence" / "run-0001" / "assertions.json"
+    assert result == 1
+    assert assertions.exists()
+    assert str(assertions) in capsys.readouterr().out
+    payload = json.loads(assertions.read_text(encoding="utf-8"))
+    assert payload["safe_failure_reason"] == "cli_preflight_error"
+    assert payload["source_verification"] == "unverified"
+
+
+def test_main_pluto_constructor_failure_persists_failure_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing_pluto(*_: object, **__: object) -> object:
+        raise RuntimeError("hardware init failed")
+
+    monkeypatch.setattr(cli, "PlutoTxDevice", failing_pluto)
+    result = cli.main([
+        "synthetic",
+        "fixtures/synthetic/cross_packet_0a06.json",
+        "--transmit",
+        "--arm-token",
+        "I_CONFIRM_CONTROLLED_RF",
+        "--oracle-result",
+        "pass",
+        "--evidence-root",
+        str(tmp_path / "evidence"),
+    ])
+
+    payload = json.loads((tmp_path / "evidence" / "run-0001" / "assertions.json").read_text(encoding="utf-8"))
+    assert result == 1
+    assert payload["safe_failure_reason"] == "cli_preflight_error"
+    assert payload["assertions"][0]["passed"] is False
 
 
 def test_main_returns_one_and_prints_finalized_failure_evidence(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -171,7 +230,7 @@ def test_main_official_dry_run_uses_hash_verified_manifest_without_hardware(tmp_
         raise AssertionError("PlutoTxDevice must not be created for dry-run")
 
     monkeypatch.setattr(cli, "PlutoTxDevice", no_hardware)
-    result = cli.main(["official", str(manifest), "--evidence-root", str(tmp_path / "evidence")], device=device)
+    result = cli.main(["official", str(manifest), "--oracle-result", "pass", "--evidence-root", str(tmp_path / "evidence")], device=device)
 
     assert result == 0
     assert device.calls == ["dry_run", "stop"]
@@ -200,8 +259,10 @@ def test_main_transmit_rejects_missing_arm_before_constructing_pluto(tmp_path: P
         raise AssertionError("PlutoTxDevice must not be constructed before arm validation")
 
     monkeypatch.setattr(cli, "PlutoTxDevice", no_hardware)
-    with pytest.raises(ValueError, match="arm token"):
-        cli.main(["official", str(manifest), "--transmit", "--evidence-root", str(tmp_path / "evidence")])
+    result = cli.main(["official", str(manifest), "--transmit", "--evidence-root", str(tmp_path / "evidence")])
+    payload = json.loads((tmp_path / "evidence" / "run-0001" / "assertions.json").read_text(encoding="utf-8"))
+    assert result == 1
+    assert payload["safe_failure_reason"] == "cli_preflight_error"
 
 
 def test_main_rejects_non_fixed_synthetic_sample_rate_before_constructing_pluto(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -209,18 +270,20 @@ def test_main_rejects_non_fixed_synthetic_sample_rate_before_constructing_pluto(
         raise AssertionError("PlutoTxDevice must not be constructed for invalid synthetic rate")
 
     monkeypatch.setattr(cli, "PlutoTxDevice", no_hardware)
-    with pytest.raises(ValueError, match="sample rate"):
-        cli.main([
-            "synthetic",
-            "fixtures/synthetic/cross_packet_0a06.json",
-            "--transmit",
-            "--arm-token",
-            "I_CONFIRM_CONTROLLED_RF",
-            "--sample-rate-hz",
-            "2_000_000",
-            "--evidence-root",
-            str(tmp_path / "evidence"),
-        ])
+    result = cli.main([
+        "synthetic",
+        "fixtures/synthetic/cross_packet_0a06.json",
+        "--transmit",
+        "--arm-token",
+        "I_CONFIRM_CONTROLLED_RF",
+        "--sample-rate-hz",
+        "2_000_000",
+        "--evidence-root",
+        str(tmp_path / "evidence"),
+    ])
+    payload = json.loads((tmp_path / "evidence" / "run-0001" / "assertions.json").read_text(encoding="utf-8"))
+    assert result == 1
+    assert payload["safe_failure_reason"] == "cli_preflight_error"
 
 
 def test_main_synthetic_dry_run_selects_fake_device_without_injection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -231,6 +294,8 @@ def test_main_synthetic_dry_run_selects_fake_device_without_injection(tmp_path: 
     result = cli.main([
         "synthetic",
         "fixtures/synthetic/cross_packet_0a06.json",
+        "--oracle-result",
+        "pass",
         "--evidence-root",
         str(tmp_path / "evidence"),
     ])
@@ -258,6 +323,8 @@ def test_python_module_entrypoint_executes_dry_run(tmp_path: Path) -> None:
             "rf_transmitter.cli",
             "synthetic",
             "fixtures/synthetic/cross_packet_0a06.json",
+            "--oracle-result",
+            "pass",
             "--evidence-root",
             str(evidence_root),
         ],

@@ -2,8 +2,10 @@ import argparse
 from pathlib import Path
 
 from rf_transmitter.device import FakeTxDevice, PlutoTxDevice, TxDevice
+from rf_transmitter.evidence import finalize_evidence, finalize_failure_evidence
 from rf_transmitter.manifest import load_official_iq_manifest
 from rf_transmitter.official_iq import prepare_official_waveform, verify_waveform_source
+from rf_transmitter.models import Waveform
 from rf_transmitter.runner import TransmitterRunner
 from rf_transmitter.safety import TxProfile, validate_request, validate_waveform
 from rf_transmitter.synth import load_synthetic_fixture
@@ -25,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--gain-db", type=float, default=-60.0)
         command.add_argument("--amplitude", type=float, default=0.1)
         command.add_argument("--bandwidth-hz", type=int, default=940_000)
+        command.add_argument("--oracle-result", choices=("not_evaluated", "pass"), default="not_evaluated")
         default_assertion_name = "official_iq_replayed" if name == "official" else "synthetic_vector_generated"
         command.add_argument("--assertion-name", default=default_assertion_name)
     return parser
@@ -32,12 +35,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, *, device: TxDevice | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.input_kind == "official":
-        official_input = load_official_iq_manifest(Path(args.input))
-        waveform = prepare_official_waveform(official_input, output_rate_hz=args.sample_rate_hz)
-    else:
-        waveform = load_synthetic_fixture(Path(args.input), bandwidth_hz=args.bandwidth_hz)
-
     profile = TxProfile(
         args.uri,
         args.sample_rate_hz,
@@ -47,25 +44,62 @@ def main(argv: list[str] | None = None, *, device: TxDevice | None = None) -> in
         args.duration_s,
         args.bandwidth_hz,
     )
-    verify_waveform_source(waveform)
-    validate_request(profile, dry_run=args.dry_run, arm_token=args.arm_token)
-    validate_waveform(waveform, expected_sample_rate_hz=profile.sample_rate_hz)
-    if device is None:
-        device = FakeTxDevice() if args.dry_run else PlutoTxDevice(
-            args.uri,
-            sample_rate_hz=args.sample_rate_hz,
-            center_frequency_hz=args.center_frequency_hz,
-            gain_db=args.gain_db,
-            bandwidth_hz=int(args.bandwidth_hz),
+    waveform: Waveform | None = None
+    try:
+        if args.input_kind == "official":
+            official_input = load_official_iq_manifest(Path(args.input))
+            waveform = prepare_official_waveform(official_input, output_rate_hz=args.sample_rate_hz)
+        else:
+            waveform = load_synthetic_fixture(Path(args.input), bandwidth_hz=args.bandwidth_hz)
+
+        verify_waveform_source(waveform)
+        validate_request(profile, dry_run=args.dry_run, arm_token=args.arm_token)
+        validate_waveform(waveform, expected_sample_rate_hz=profile.sample_rate_hz)
+        if device is None:
+            device = FakeTxDevice() if args.dry_run else PlutoTxDevice(
+                args.uri,
+                sample_rate_hz=args.sample_rate_hz,
+                center_frequency_hz=args.center_frequency_hz,
+                gain_db=args.gain_db,
+                bandwidth_hz=int(args.bandwidth_hz),
+            )
+        result = TransmitterRunner(device=device, evidence_root=args.evidence_root).run(
+            waveform,
+            profile,
+            dry_run=args.dry_run,
+            arm_token=args.arm_token,
+            assertion_name=args.assertion_name,
+            assertion_passed=args.oracle_result == "pass",
         )
-    result = TransmitterRunner(device=device, evidence_root=args.evidence_root).run(
-        waveform,
-        profile,
-        dry_run=args.dry_run,
-        arm_token=args.arm_token,
-        assertion_name=args.assertion_name,
-        assertion_passed=args.dry_run,
-    )
+    except BaseException as error:
+        if isinstance(waveform, Waveform):
+            try:
+                result = finalize_evidence(
+                    args.evidence_root,
+                    waveform=waveform,
+                    profile=profile.__dict__,
+                    assertion_name=args.assertion_name,
+                    passed=False,
+                    safe_failure_reason="cli_preflight_error",
+                )
+            except BaseException:
+                result = finalize_failure_evidence(
+                    args.evidence_root,
+                    waveform=waveform,
+                    profile=profile.__dict__,
+                    assertion_name=args.assertion_name,
+                    safe_failure_reason="cli_preflight_error",
+                    verification_error=error,
+                )
+        else:
+            result = finalize_failure_evidence(
+                args.evidence_root,
+                waveform=None,
+                profile=profile.__dict__,
+                assertion_name=args.assertion_name,
+                safe_failure_reason="cli_preflight_error",
+                verification_error=error,
+            )
     print(result.assertions_path)
     return 0 if result.passed else 1
 

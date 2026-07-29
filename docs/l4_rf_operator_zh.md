@@ -10,7 +10,7 @@
 
 ## dry-run
 
-先在仓库根运行当前真实模块入口的 dry-run：`PYTHONPATH=src python -m rf_transmitter.cli synthetic fixtures/synthetic/cross_packet_0a06.json --evidence-root evidence`。dry-run 是默认模式，不带 `--transmit`，只验证参数和证据流程，绝不接触硬件；已安装的 `rf-transmitter` console script 与该模块入口等价。
+先在仓库根运行当前真实模块入口的 dry-run：`PYTHONPATH=src python -m rf_transmitter.cli synthetic fixtures/synthetic/cross_packet_0a06.json --oracle-result pass --evidence-root evidence`。dry-run 是默认模式，不带 `--transmit`，只验证参数和证据流程，绝不接触硬件；已安装的 `rf-transmitter` console script 与该模块入口等价。省略 `--oracle-result pass` 时，默认结果为 `not_evaluated`，会固化 FAIL 而不会伪造 PASS。
 
 ## 显式 arm 发射
 
