@@ -13,7 +13,7 @@ rf-transmitter = "rf_transmitter.cli:main"
 
 [project.optional-dependencies]
 hardware = ["pyadi-iio>=0.0.16"]
-test = ["pytest>=8"]
+test = ["pytest>=6.2.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
