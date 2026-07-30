@@ -17,12 +17,14 @@ class TransmitterRunner:
         safe_failure_reason: str | None = None
         failure_error: BaseException | None = None
         transmit_attempted = False
+        source_verified = False
         try:
             if not isinstance(assertion_passed, bool):
                 raise TypeError("assertion_passed must be boolean")
             if not isinstance(waveform, Waveform):
                 raise TypeError("waveform must be a Waveform")
             verify_waveform_source(waveform)
+            source_verified = True
             validate_request(profile, dry_run=dry_run, arm_token=arm_token)
             validate_waveform(waveform, expected_sample_rate_hz=profile.sample_rate_hz)
             sample_count = math.floor(profile.duration_s * waveform.sample_rate_hz)
@@ -56,6 +58,18 @@ class TransmitterRunner:
             except BaseException as error:
                 failure_error = error
                 safe_failure_reason = "evidence_verification_error"
+        elif source_verified:
+            try:
+                return finalize_evidence(
+                    self.evidence_root,
+                    waveform=waveform,
+                    profile=profile.__dict__,
+                    assertion_name=assertion_name,
+                    passed=False,
+                    safe_failure_reason=safe_failure_reason,
+                )
+            except BaseException:
+                pass
 
         return finalize_failure_evidence(
             self.evidence_root,

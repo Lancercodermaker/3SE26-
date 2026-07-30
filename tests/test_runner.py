@@ -92,6 +92,12 @@ def _synthetic_waveform() -> Waveform:
     return load_synthetic_fixture(Path("fixtures/synthetic/cross_packet_0a06.json"))
 
 
+def _assert_verified_provenance(payload: dict[str, object], waveform: Waveform) -> None:
+    assert payload["source_kind"] == waveform.source_kind
+    assert payload["input_sha256"] == waveform.provenance["input_sha256"]
+    assert payload["samples_sha256"] == waveform.samples_sha256
+
+
 def test_runner_stops_device_before_finalizing_evidence(tmp_path: Path) -> None:
     device = FakeTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
@@ -104,25 +110,30 @@ def test_runner_stops_device_before_finalizing_evidence(tmp_path: Path) -> None:
 def test_runner_persists_failure_evidence_when_transmit_raises(tmp_path: Path) -> None:
     device = FailingTxDevice(transmit_error=True)
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+    waveform = _synthetic_waveform()
 
-    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="transmit", assertion_passed=True)
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="transmit", assertion_passed=True)
 
     assert device.calls == ["transmit", "stop"]
     assert result.passed is False
     payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
     assert payload["safe_failure_reason"] == "device_transmit_error"
     assert payload["assertions"][0]["passed"] is False
+    _assert_verified_provenance(payload, waveform)
 
 
 def test_runner_persists_failure_evidence_when_stop_raises(tmp_path: Path) -> None:
     device = FailingTxDevice(stop_error=True)
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
+    waveform = _synthetic_waveform()
 
-    result = runner.run(_synthetic_waveform(), TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="stop", assertion_passed=True)
+    result = runner.run(waveform, TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0), dry_run=True, arm_token=None, assertion_name="stop", assertion_passed=True)
 
     assert device.calls == ["transmit", "stop"]
     assert result.passed is False
-    assert json.loads(result.assertions_path.read_text(encoding="utf-8"))["safe_failure_reason"] == "device_stop_error"
+    payload = json.loads(result.assertions_path.read_text(encoding="utf-8"))
+    assert payload["safe_failure_reason"] == "device_stop_error"
+    _assert_verified_provenance(payload, waveform)
 
 
 def test_runner_uses_stop_failure_reason_when_transmit_and_stop_raise(tmp_path: Path) -> None:
@@ -250,11 +261,11 @@ def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
 def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> None:
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
-    waveform = Waveform(np.ones(8, dtype=np.complex64), 2_000_000, "synthetic_vector", {"source_kind": "synthetic_vector", "vector_id": "cross-packet", "input_sha256": hashlib.sha256(b"cross-packet").hexdigest()})
+    waveform = _synthetic_waveform()
 
     result = runner.run(
         waveform,
-        TxProfile("fake", 1_000_000, 433_200_000, -60.0, 1.0, 1.0),
+        TxProfile("fake", 2_000_000, 433_200_000, -60.0, 1.0, 1.0),
         dry_run=True,
         arm_token=None,
         assertion_name="synthetic_vector_generated",
@@ -263,7 +274,9 @@ def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> 
 
     assert device.samples is None
     assert result.passed is False
-    assert json.loads(result.assertions_path.read_text())["safe_failure_reason"] == "input_validation_error"
+    payload = json.loads(result.assertions_path.read_text())
+    assert payload["safe_failure_reason"] == "input_validation_error"
+    _assert_verified_provenance(payload, waveform)
 
 
 def test_runner_refuses_to_relabel_synthetic_as_official(tmp_path: Path) -> None:
