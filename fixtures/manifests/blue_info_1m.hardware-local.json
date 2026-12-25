@@ -1,0 +1,10 @@
+{
+  "id": "blue-info-1m-hardware-local",
+  "source_kind": "official_iq",
+  "path": "E:\\录波\\blue_info_1M\\blue_info_1M.fc32",
+  "sha256": "4e8f147fe177480184f0f7b250ee224140e3885519666467f4b9b211f378bb8c",
+  "sample_rate_hz": 1000000,
+  "center_frequency_hz": 433920000,
+  "classification": "candidate",
+  "expected": {}
+}

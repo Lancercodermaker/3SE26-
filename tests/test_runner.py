@@ -239,7 +239,7 @@ def test_runner_passes_arm_token_to_device(tmp_path: Path) -> None:
     assert device.stopped is True
 
 
-def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
+def test_runner_repeats_waveform_to_fill_requested_duration(tmp_path: Path) -> None:
     device = RecordingTxDevice()
     runner = TransmitterRunner(device=device, evidence_root=tmp_path)
     waveform = _synthetic_waveform()
@@ -254,8 +254,8 @@ def test_runner_bounds_transmitted_samples_by_duration(tmp_path: Path) -> None:
     )
 
     assert device.samples is not None
-    assert len(device.samples) == waveform.samples.size
-    assert len(device.samples) <= 100_000
+    assert len(device.samples) == 100_000
+    np.testing.assert_array_equal(device.samples, np.resize(waveform.samples, 100_000))
 
 
 def test_runner_rejects_sample_rate_mismatch_before_transmit(tmp_path: Path) -> None:

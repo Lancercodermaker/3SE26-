@@ -1,0 +1,37 @@
+{
+  "assertions": [
+    {
+      "input_sha256": "9d14d97b3f88bba4305e1ecb7572faa6939c8def8216536c8a2f17aa2a0610e8",
+      "name": "synthetic_vector_generated",
+      "passed": false,
+      "samples_sha256": "19963b560359daf662f51b13213a61e0bd884cc480323a241d52825f52b18b62",
+      "source_kind": "synthetic_vector"
+    }
+  ],
+  "input_sha256": "9d14d97b3f88bba4305e1ecb7572faa6939c8def8216536c8a2f17aa2a0610e8",
+  "profile": {
+    "amplitude": 0.1,
+    "bandwidth_hz": 860000,
+    "center_frequency_hz": 434620000,
+    "duration_s": 2.0,
+    "gain_db": -20.0,
+    "sample_rate_hz": 1000000,
+    "uri": "ip:192.168.2.1"
+  },
+  "provenance": {
+    "bandwidth_hz": 860000,
+    "bt": 0.35,
+    "input_path": "E:\\3SE26-worktrees\\l4-rf-transmitter\\fixtures\\synthetic\\cross_packet_0a06.json",
+    "input_sha256": "9d14d97b3f88bba4305e1ecb7572faa6939c8def8216536c8a2f17aa2a0610e8",
+    "sample_rate_hz": 1000000,
+    "samples_sha256": "19963b560359daf662f51b13213a61e0bd884cc480323a241d52825f52b18b62",
+    "source_kind": "synthetic_vector",
+    "sps": 52,
+    "synthesis_profile": "V1.5",
+    "synthesis_version": "1",
+    "vector_id": "cross_packet_0a06"
+  },
+  "safe_failure_reason": "oracle_not_evaluated",
+  "samples_sha256": "19963b560359daf662f51b13213a61e0bd884cc480323a241d52825f52b18b62",
+  "source_kind": "synthetic_vector"
+}

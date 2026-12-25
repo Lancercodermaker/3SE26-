@@ -40,8 +40,9 @@ def test_non_dry_run_requires_opt_in_flag() -> None:
 def test_parser_exposes_safe_profile_and_evidence_defaults() -> None:
     args = build_parser().parse_args(["synthetic", "fixtures/synthetic/cross_packet_0a06.json"])
 
+    assert args.uri == "ip:192.168.2.1"
     assert args.evidence_root == Path("evidence")
-    assert args.sample_rate_hz == 1_000_000
+    assert args.sample_rate_hz == 2_500_000
     assert args.center_frequency_hz == 433_200_000
     assert args.gain_db == -60.0
     assert args.amplitude == 0.1
@@ -118,7 +119,10 @@ def test_main_synthetic_dry_run_creates_hashed_evidence_and_uses_fake_device(tmp
     fixture = Path("fixtures/synthetic/cross_packet_0a06.json")
     assert payload["source_kind"] == "synthetic_vector"
     assert payload["input_sha256"] == hashlib.sha256(fixture.read_bytes()).hexdigest()
-    assert payload["samples_sha256"] == payload["provenance"]["samples_sha256"]
+    source = load_synthetic_fixture(fixture)
+    assert payload["provenance"]["samples_sha256"] == source.samples_sha256
+    assert payload["samples_sha256"] != source.samples_sha256
+    assert payload["profile"]["sample_rate_hz"] == 2_500_000
     assert payload["profile"]["bandwidth_hz"] == 940_000
     assert payload["assertions"] == [{
         "name": "synthetic_vector_generated",

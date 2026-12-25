@@ -3,7 +3,12 @@ import pytest
 from pathlib import Path
 
 from rf_transmitter.airframe import INTERFERENCE_ACCESS_CODE, build_air_packet
-from rf_transmitter.synth import load_synthetic_fixture, synthesize_air_packets
+from rf_transmitter.synth import (
+    load_synthetic_fixture,
+    prepare_synthetic_waveform,
+    synthesize_air_packets,
+    verify_synthetic_waveform,
+)
 
 
 def test_synthesizes_a_deterministic_unit_magnitude_waveform() -> None:
@@ -23,6 +28,18 @@ def test_synthetic_complex64_peak_stays_below_safety_bound() -> None:
 
     assert np.max(np.abs(synthesized)) <= 0.999999
     assert np.max(np.abs(fixture.samples)) <= 0.999999
+
+
+def test_synthetic_fixture_can_be_resampled_for_pluto_tx() -> None:
+    source = load_synthetic_fixture(Path("fixtures/synthetic/cross_packet_0a06.json"))
+    prepared = prepare_synthetic_waveform(source, output_rate_hz=2_500_000)
+
+    assert prepared.sample_rate_hz == 2_500_000
+    assert prepared.samples.size == round(source.samples.size * 2.5)
+    assert prepared.provenance["resample"] == "linear"
+    assert prepared.provenance["input_rate_hz"] == 1_000_000
+    assert prepared.provenance["output_rate_hz"] == 2_500_000
+    verify_synthetic_waveform(prepared)
 
 
 def test_synthetic_fixture_rejects_duplicate_json_members(tmp_path: Path) -> None:

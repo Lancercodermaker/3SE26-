@@ -11,7 +11,7 @@ from rf_transmitter.models import Waveform
 
 
 def test_real_transmit_requires_exact_arm_token() -> None:
-    profile = TxProfile("ip:192.168.2.1", 1_000_000, 433_200_000, -60.0, 1.0, 2.0)
+    profile = TxProfile("ip:192.168.3.2", 1_000_000, 433_200_000, -60.0, 1.0, 2.0)
     with pytest.raises(SafetyError, match="arm token"):
         validate_request(profile, dry_run=False, arm_token=ARM_TOKEN + "_WRONG")
 
@@ -32,6 +32,79 @@ def test_direct_pluto_transmit_requires_exact_arm_token_before_backend_call() ->
         device.transmit(np.ones(4, dtype=np.complex64), dry_run=False, arm_token="wrong")
 
     assert backend.transmissions == []
+
+
+def test_direct_pluto_transmit_converts_normalized_iq_and_arms_sync_start() -> None:
+    class SyncStart:
+        value = "disarm"
+
+    class Backend:
+        def __init__(self) -> None:
+            self.transmissions: list[np.ndarray] = []
+            self._txdac = SimpleNamespace(attrs={"sync_start_enable": SyncStart()})
+
+        def tx(self, samples: np.ndarray) -> None:
+            self.transmissions.append(samples)
+
+    backend = Backend()
+    device = object.__new__(PlutoTxDevice)
+    device._device = backend
+    samples = np.array([0.5 + 0.25j, -1.0 + 0j], dtype=np.complex64)
+
+    device.transmit(samples, dry_run=False, arm_token=ARM_TOKEN)
+
+    np.testing.assert_array_equal(
+        backend.transmissions[0],
+        np.array([8192 + 4096j, -16384 + 0j], dtype=np.complex64),
+    )
+    assert backend._txdac.attrs["sync_start_enable"].value == "arm"
+
+
+def test_direct_pluto_transmit_keeps_cyclic_buffer_active_for_waveform_duration() -> None:
+    class Backend:
+        def __init__(self) -> None:
+            self.tx_cyclic_buffer = False
+            self.transmissions: list[np.ndarray] = []
+
+        def tx(self, samples: np.ndarray) -> None:
+            self.transmissions.append(samples)
+
+    held_for: list[float] = []
+    backend = Backend()
+    device = object.__new__(PlutoTxDevice)
+    device._device = backend
+    device._sample_rate_hz = 4
+    device._sleep = held_for.append
+
+    device.transmit(np.ones(2, dtype=np.complex64), dry_run=False, arm_token=ARM_TOKEN)
+
+    assert backend.tx_cyclic_buffer is True
+    assert held_for == [0.5]
+
+
+def test_direct_pluto_stop_minimizes_gain_before_destroying_dma_buffer() -> None:
+    class Backend:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, float | None]] = []
+
+        @property
+        def tx_hardwaregain_chan0(self) -> float:
+            return -49.75
+
+        @tx_hardwaregain_chan0.setter
+        def tx_hardwaregain_chan0(self, value: float) -> None:
+            self.calls.append(("gain", value))
+
+        def tx_destroy_buffer(self) -> None:
+            self.calls.append(("destroy", None))
+
+    backend = Backend()
+    device = object.__new__(PlutoTxDevice)
+    device._device = backend
+
+    device.stop()
+
+    assert backend.calls == [("gain", -89.75), ("destroy", None)]
 
 
 @pytest.mark.parametrize(
@@ -60,7 +133,7 @@ def test_pluto_constructor_rejects_invalid_parameters_before_backend(
 
     monkeypatch.setitem(sys.modules, "adi", SimpleNamespace(Pluto=FakePluto))
     parameters: dict[str, object] = {
-        "uri": "ip:192.168.2.1",
+        "uri": "ip:192.168.3.2",
         "sample_rate_hz": 1_000_000,
         "center_frequency_hz": 433_200_000,
         "gain_db": -60.0,

@@ -1,6 +1,8 @@
 import math
 from pathlib import Path
 
+import numpy as np
+
 from rf_transmitter.device import TxDevice
 from rf_transmitter.evidence import EvidenceResult, finalize_evidence, finalize_failure_evidence
 from rf_transmitter.official_iq import verify_waveform_source
@@ -30,7 +32,10 @@ class TransmitterRunner:
             sample_count = math.floor(profile.duration_s * waveform.sample_rate_hz)
             if sample_count <= 0:
                 raise SafetyError("duration does not permit a non-empty transmit buffer")
-            samples = waveform.samples[:sample_count]
+            if waveform.samples.size < sample_count:
+                samples = np.resize(waveform.samples, sample_count)
+            else:
+                samples = waveform.samples[:sample_count]
             if samples.size == 0:
                 raise SafetyError("waveform samples must not be empty")
             transmit_attempted = True

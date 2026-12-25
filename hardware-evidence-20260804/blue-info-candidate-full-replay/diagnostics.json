@@ -1,0 +1,48 @@
+{
+  "classification": "candidate",
+  "truth_claim": null,
+  "source": {
+    "path": "E:\\录波\\blue_info_1M\\blue_info_1M.fc32",
+    "sha256": "4e8f147fe177480184f0f7b250ee224140e3885519666467f4b9b211f378bb8c",
+    "sample_rate_hz": 1000000,
+    "center_frequency_hz": 433920000,
+    "duration_seconds": 10,
+    "segments_replayed": 10
+  },
+  "tx": {
+    "uri": "ip:192.168.2.1",
+    "gain_db": -20.0,
+    "amplitude": 0.732421875,
+    "rf_bandwidth_hz": 900000,
+    "final_gain_readback_db": -89.75,
+    "cyclic_buffer_destroyed": true
+  },
+  "rx": {
+    "uri": "ip:192.168.4.2",
+    "team": "BLUE",
+    "target": "INFO",
+    "profile": "wide_weak_soft_notch",
+    "baseline_rms_median": 0.001443324377760291,
+    "segment_rms_medians": [
+      0.007553350180387497,
+      0.007177779218181968,
+      0.009151793085038662,
+      0.008431635797023773,
+      0.00843431893736124,
+      0.008039077976718545,
+      0.008344114758074284,
+      0.008094044867902994,
+      0.00819057784974575,
+      0.008375952951610088
+    ],
+    "segment_peak_max": 0.02385323867201805,
+    "ac_raw": 2,
+    "ac": 2,
+    "sof": 0,
+    "crc8": 0,
+    "crc16": 0,
+    "raw_frame_count": 0,
+    "rf_state": "DSP_MARGINAL"
+  },
+  "diagnostic_conclusion": "RF replay reached the receiver and produced two soft-AC admissions, but no SOF or CRC-valid INFO frame. Keep as candidate; do not promote to an oracle."
+}

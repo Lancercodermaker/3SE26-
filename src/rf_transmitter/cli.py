@@ -8,7 +8,7 @@ from rf_transmitter.official_iq import prepare_official_waveform, verify_wavefor
 from rf_transmitter.models import Waveform
 from rf_transmitter.runner import TransmitterRunner
 from rf_transmitter.safety import TxProfile, validate_request, validate_waveform
-from rf_transmitter.synth import load_synthetic_fixture
+from rf_transmitter.synth import load_synthetic_fixture, prepare_synthetic_waveform
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--uri", default="ip:192.168.2.1")
         command.add_argument("--duration-s", type=float, default=1.0)
         command.add_argument("--evidence-root", type=Path, default=Path("evidence"))
-        command.add_argument("--sample-rate-hz", type=int, default=1_000_000)
+        command.add_argument("--sample-rate-hz", type=int, default=2_500_000)
         command.add_argument("--center-frequency-hz", type=int, default=433_200_000)
         command.add_argument("--gain-db", type=float, default=-60.0)
         command.add_argument("--amplitude", type=float, default=0.1)
@@ -50,7 +50,10 @@ def main(argv: list[str] | None = None, *, device: TxDevice | None = None) -> in
             official_input = load_official_iq_manifest(Path(args.input))
             waveform = prepare_official_waveform(official_input, output_rate_hz=args.sample_rate_hz)
         else:
-            waveform = load_synthetic_fixture(Path(args.input), bandwidth_hz=args.bandwidth_hz)
+            waveform = prepare_synthetic_waveform(
+                load_synthetic_fixture(Path(args.input), bandwidth_hz=args.bandwidth_hz),
+                output_rate_hz=args.sample_rate_hz,
+            )
 
         verify_waveform_source(waveform)
         validate_request(profile, dry_run=args.dry_run, arm_token=args.arm_token)

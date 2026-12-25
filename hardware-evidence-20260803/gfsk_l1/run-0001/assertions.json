@@ -1,0 +1,43 @@
+{
+  "assertions": [
+    {
+      "input_sha256": "9d14d97b3f88bba4305e1ecb7572faa6939c8def8216536c8a2f17aa2a0610e8",
+      "name": "hardware_tx_complete",
+      "passed": true,
+      "samples_sha256": "238d2db80859c4c56c147e071903c9f3285459f8d8a8d05e0f4122e34213cfb4",
+      "source_kind": "synthetic_vector"
+    }
+  ],
+  "input_sha256": "9d14d97b3f88bba4305e1ecb7572faa6939c8def8216536c8a2f17aa2a0610e8",
+  "profile": {
+    "amplitude": 0.05,
+    "bandwidth_hz": 1250000,
+    "center_frequency_hz": 432200000,
+    "duration_s": 0.1,
+    "gain_db": -49.75,
+    "sample_rate_hz": 2500000,
+    "uri": "ip:192.168.2.1"
+  },
+  "provenance": {
+    "bandwidth_hz": 1250000,
+    "bt": 0.35,
+    "input_path": "/mnt/e/3SE26-worktrees/l4-rf-transmitter/fixtures/synthetic/cross_packet_0a06.json",
+    "input_rate_hz": 1000000,
+    "input_sha256": "9d14d97b3f88bba4305e1ecb7572faa6939c8def8216536c8a2f17aa2a0610e8",
+    "output_rate_hz": 2500000,
+    "output_sample_count": 56160,
+    "resample": "linear",
+    "resample_algorithm": "linear",
+    "resample_version": "1",
+    "sample_rate_hz": 1000000,
+    "samples_sha256": "e1b0224e2f934480de6fc49f0f60a07ef0fbec883488726cfcb9514a9aba104c",
+    "source_kind": "synthetic_vector",
+    "sps": 52,
+    "synthesis_profile": "V1.5",
+    "synthesis_version": "1",
+    "vector_id": "cross_packet_0a06"
+  },
+  "safe_failure_reason": null,
+  "samples_sha256": "238d2db80859c4c56c147e071903c9f3285459f8d8a8d05e0f4122e34213cfb4",
+  "source_kind": "synthetic_vector"
+}

@@ -44,6 +44,19 @@ def synthesize_air_packets(packets: list[bytes], *, bandwidth_hz: float) -> np.n
     return gfsk_iq(bytes_to_msb_bits(b"".join(packets)), sample_rate_hz=1_000_000, sps=52, bt=0.35, bandwidth_hz=bandwidth_hz)
 
 
+def _resample_samples(samples: np.ndarray, input_rate_hz: int, output_rate_hz: int) -> np.ndarray:
+    if input_rate_hz == output_rate_hz:
+        return samples.astype(np.complex64, copy=True)
+    output_count = round(samples.size * output_rate_hz / input_rate_hz)
+    if output_count <= 0:
+        raise ValueError("resampling produced an empty waveform")
+    positions = np.linspace(0, samples.size - 1, output_count)
+    resampled = np.interp(positions, np.arange(samples.size), samples.real) + 1j * np.interp(
+        positions, np.arange(samples.size), samples.imag
+    )
+    return resampled.astype(np.complex64)
+
+
 def load_synthetic_fixture(path: Path, bandwidth_hz: float = 940_000) -> Waveform:
     """Load a validated JSON payload fixture and synthesize its air packets."""
     fixture_path = Path(path)
@@ -101,9 +114,65 @@ def verify_synthetic_waveform(waveform: Waveform) -> dict[str, str]:
     capability = waveform.source_capability
     if type(capability) is not SyntheticFixtureInput:
         raise ValueError("synthetic waveform is not fixture-loader backed")
-    expected = load_synthetic_fixture(capability.path, bandwidth_hz=capability.bandwidth_hz)
-    if expected.source_capability != capability:
+    source = load_synthetic_fixture(capability.path, bandwidth_hz=capability.bandwidth_hz)
+    if source.source_capability != capability:
         raise ValueError("synthetic fixture changed since load")
-    if expected.samples.size != waveform.samples.size or expected.samples_sha256 != waveform.samples_sha256:
+    resample = waveform.provenance.get("resample", "none")
+    if resample == "none":
+        expected = source.samples
+        if waveform.sample_rate_hz != capability.sample_rate_hz:
+            raise ValueError("synthetic waveform sample rate metadata is invalid")
+    elif resample == "linear":
+        if (
+            waveform.provenance.get("resample_algorithm") != "linear"
+            or waveform.provenance.get("resample_version") != "1"
+            or type(waveform.provenance.get("input_rate_hz")) is not int
+            or type(waveform.provenance.get("output_rate_hz")) is not int
+            or waveform.provenance.get("input_rate_hz") != capability.sample_rate_hz
+            or waveform.provenance.get("output_rate_hz") != waveform.sample_rate_hz
+            or type(waveform.provenance.get("output_sample_count")) is not int
+        ):
+            raise ValueError("synthetic waveform resampling metadata is invalid")
+        expected = _resample_samples(
+            source.samples,
+            capability.sample_rate_hz,
+            waveform.sample_rate_hz,
+        )
+        if waveform.provenance["output_sample_count"] != expected.size:
+            raise ValueError("synthetic waveform output sample count mismatch")
+    else:
+        raise ValueError("synthetic waveform resampling metadata is invalid")
+    expected_digest = hashlib.sha256(expected.tobytes(order="C")).hexdigest()
+    if expected.size != waveform.samples.size or expected_digest != waveform.samples_sha256:
         raise ValueError("synthetic waveform samples do not match fixture")
     return source_identity(waveform.source_kind, waveform.provenance, capability)
+
+
+def prepare_synthetic_waveform(waveform: Waveform, *, output_rate_hz: int) -> Waveform:
+    """Prepare a verified synthetic fixture for a hardware-supported TX rate."""
+    if type(waveform) is not Waveform or waveform.source_kind != "synthetic_vector":
+        raise TypeError("prepare_synthetic_waveform requires a synthetic Waveform")
+    if type(output_rate_hz) is not int or output_rate_hz <= 0:
+        raise ValueError("output_rate_hz must be a positive integer")
+    verify_synthetic_waveform(waveform)
+    if waveform.sample_rate_hz == output_rate_hz:
+        return waveform
+    resampled = _resample_samples(waveform.samples, waveform.sample_rate_hz, output_rate_hz)
+    provenance = dict(waveform.provenance)
+    provenance.update(
+        {
+            "resample": "linear",
+            "input_rate_hz": waveform.sample_rate_hz,
+            "output_rate_hz": output_rate_hz,
+            "resample_algorithm": "linear",
+            "resample_version": "1",
+            "output_sample_count": int(resampled.size),
+        }
+    )
+    return Waveform(
+        resampled,
+        output_rate_hz,
+        "synthetic_vector",
+        provenance,
+        waveform.source_capability,
+    )

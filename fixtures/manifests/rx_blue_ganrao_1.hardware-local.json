@@ -1,0 +1,12 @@
+{
+  "id": "rx-blue-ganrao-1-hardware-local",
+  "source_kind": "official_iq",
+  "path": "E:\\录波\\RX_BLUE_ganrao_1",
+  "sha256": "8cde16d3fe8230334a9efcb36c81ae105b76b4118f4fe3fc63943aeb791be7cc",
+  "sample_rate_hz": 2000000,
+  "center_frequency_hz": 434920000,
+  "classification": "confirmed_oracle",
+  "expected": {
+    "jam_code": "fcYqTC"
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "assertions": [
+    {
+      "input_sha256": "4e8f147fe177480184f0f7b250ee224140e3885519666467f4b9b211f378bb8c",
+      "name": "candidate_info_crc16_hardware_loopback",
+      "passed": true,
+      "samples_sha256": "4e8f147fe177480184f0f7b250ee224140e3885519666467f4b9b211f378bb8c",
+      "source_kind": "official_iq"
+    }
+  ],
+  "input_sha256": "4e8f147fe177480184f0f7b250ee224140e3885519666467f4b9b211f378bb8c",
+  "profile": {
+    "classification": "candidate",
+    "rf_safety": {
+      "final_tx_gain_db": -89.75,
+      "tx_cyclic_buffer_destroyed": true
+    },
+    "rx_observation": {
+      "baseline_rms_median": 0.0013849366223439574,
+      "center_frequency_hz": 433920000,
+      "gain_db": 40,
+      "last_cmd": "0xa02",
+      "rf_bandwidth_hz": 900000,
+      "sample_rate_hz": 2500000,
+      "segments": [
+        {
+          "delta": {
+            "AC": 152,
+            "AC_RAW": 236,
+            "CRC16": 0,
+            "CRC16_FAIL": 0,
+            "CRC8": 1,
+            "SOF": 180
+          },
+          "last_cmd": "0x0000",
+          "peak": 0.019947946071624756,
+          "rms_median": 0.008486778475344181,
+          "rx_chunks": 6,
+          "segment": 0,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 121,
+            "AC_RAW": 159,
+            "CRC16": 0,
+            "CRC16_FAIL": 8,
+            "CRC8": 31,
+            "SOF": 161
+          },
+          "last_cmd": "0x0000",
+          "peak": 0.07299600541591644,
+          "rms_median": 0.008285126648843288,
+          "rx_chunks": 7,
+          "segment": 1,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 134,
+            "AC_RAW": 155,
+            "CRC16": 1,
+            "CRC16_FAIL": 11,
+            "CRC8": 19,
+            "SOF": 104
+          },
+          "last_cmd": "0x0000",
+          "peak": 0.07714997977018356,
+          "rms_median": 0.00836691539734602,
+          "rx_chunks": 7,
+          "segment": 2,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 142,
+            "AC_RAW": 197,
+            "CRC16": 0,
+            "CRC16_FAIL": 1,
+            "CRC8": 31,
+            "SOF": 118
+          },
+          "last_cmd": "0x0000",
+          "peak": 0.07396937161684036,
+          "rms_median": 0.00838764850050211,
+          "rx_chunks": 7,
+          "segment": 3,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 200,
+            "AC_RAW": 233,
+            "CRC16": 0,
+            "CRC16_FAIL": 13,
+            "CRC8": 43,
+            "SOF": 226
+          },
+          "last_cmd": "0x0000",
+          "peak": 0.07324381172657013,
+          "rms_median": 0.008367822039872408,
+          "rx_chunks": 6,
+          "segment": 4,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 100,
+            "AC_RAW": 141,
+            "CRC16": 0,
+            "CRC16_FAIL": 2,
+            "CRC8": 20,
+            "SOF": 80
+          },
+          "last_cmd": "0x0000",
+          "peak": 0.07245343923568726,
+          "rms_median": 0.008361365646123886,
+          "rx_chunks": 7,
+          "segment": 5,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 156,
+            "AC_RAW": 209,
+            "CRC16": 1,
+            "CRC16_FAIL": 3,
+            "CRC8": 46,
+            "SOF": 121
+          },
+          "last_cmd": "0xa04",
+          "peak": 0.07396775484085083,
+          "rms_median": 0.008345852605998516,
+          "rx_chunks": 7,
+          "segment": 6,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 115,
+            "AC_RAW": 186,
+            "CRC16": 0,
+            "CRC16_FAIL": 2,
+            "CRC8": 17,
+            "SOF": 94
+          },
+          "last_cmd": "0xa04",
+          "peak": 0.07390003651380539,
+          "rms_median": 0.008333866484463215,
+          "rx_chunks": 7,
+          "segment": 7,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 148,
+            "AC_RAW": 224,
+            "CRC16": 11,
+            "CRC16_FAIL": 17,
+            "CRC8": 37,
+            "SOF": 184
+          },
+          "last_cmd": "0xa03",
+          "peak": 0.07220291346311569,
+          "rms_median": 0.008355836383998394,
+          "rx_chunks": 7,
+          "segment": 8,
+          "timing_mode": "47-to-52"
+        },
+        {
+          "delta": {
+            "AC": 140,
+            "AC_RAW": 177,
+            "CRC16": 8,
+            "CRC16_FAIL": 9,
+            "CRC8": 22,
+            "SOF": 155
+          },
+          "last_cmd": "0xa02",
+          "peak": 0.06983787566423416,
+          "rms_median": 0.00836134608834982,
+          "rx_chunks": 7,
+          "segment": 9,
+          "timing_mode": "47-to-52"
+        }
+      ],
+      "stats": {
+        "AC": 1408,
+        "AC_RAW": 1917,
+        "CRC16": 21,
+        "CRC16_FAIL": 66,
+        "CRC8": 267,
+        "FRAME_REJECT": 1,
+        "SOF": 1423
+      },
+      "target": "INFO",
+      "team": "BLUE",
+      "timing_compat_active": true,
+      "timing_mode": "47-to-52"
+    },
+    "truth_claim": null,
+    "tx": {
+      "amplitude": 0.732421875,
+      "bandwidth_hz": 900000,
+      "center_frequency_hz": 433920000,
+      "duration_s": 10.0,
+      "gain_db": -20.0,
+      "sample_rate_hz": 1000000,
+      "uri": "ip:192.168.2.1"
+    }
+  },
+  "provenance": {
+    "input_path": "E:\\\u5f55\u6ce2\\blue_info_1M\\blue_info_1M.fc32",
+    "input_sha256": "4e8f147fe177480184f0f7b250ee224140e3885519666467f4b9b211f378bb8c",
+    "manifest_id": "blue-info-1m-hardware-local",
+    "output_sample_count": 10000000,
+    "resample": "none",
+    "resample_algorithm": "none",
+    "resample_version": "1",
+    "source_kind": "official_iq"
+  },
+  "safe_failure_reason": null,
+  "samples_sha256": "4e8f147fe177480184f0f7b250ee224140e3885519666467f4b9b211f378bb8c",
+  "source_kind": "official_iq"
+}

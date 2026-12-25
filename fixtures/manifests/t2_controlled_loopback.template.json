@@ -4,7 +4,7 @@
     "manifest": "recordings/local-manifest.json"
   },
   "tx_profile": {
-    "uri": "ip:192.168.2.1",
+    "uri": "ip:192.168.3.2",
     "sample_rate_hz": 1000000,
     "center_frequency_hz": 433200000,
     "gain_db": -60.0,

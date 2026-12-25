@@ -1,0 +1,34 @@
+{
+  "assertions": [
+    {
+      "input_sha256": "8cde16d3fe8230334a9efcb36c81ae105b76b4118f4fe3fc63943aeb791be7cc",
+      "name": "official_iq_external_oracle_pending",
+      "passed": false,
+      "samples_sha256": "8cde16d3fe8230334a9efcb36c81ae105b76b4118f4fe3fc63943aeb791be7cc",
+      "source_kind": "official_iq"
+    }
+  ],
+  "input_sha256": "8cde16d3fe8230334a9efcb36c81ae105b76b4118f4fe3fc63943aeb791be7cc",
+  "profile": {
+    "amplitude": 0.732421875,
+    "bandwidth_hz": 1000000,
+    "center_frequency_hz": 434920000,
+    "duration_s": 0.5,
+    "gain_db": -20.0,
+    "sample_rate_hz": 2000000,
+    "uri": "ip:192.168.2.1"
+  },
+  "provenance": {
+    "input_path": "E:\\\u5f55\u6ce2\\RX_BLUE_ganrao_1",
+    "input_sha256": "8cde16d3fe8230334a9efcb36c81ae105b76b4118f4fe3fc63943aeb791be7cc",
+    "manifest_id": "rx-blue-ganrao-1-hardware-local",
+    "output_sample_count": 14974976,
+    "resample": "none",
+    "resample_algorithm": "none",
+    "resample_version": "1",
+    "source_kind": "official_iq"
+  },
+  "safe_failure_reason": "oracle_not_evaluated",
+  "samples_sha256": "8cde16d3fe8230334a9efcb36c81ae105b76b4118f4fe3fc63943aeb791be7cc",
+  "source_kind": "official_iq"
+}

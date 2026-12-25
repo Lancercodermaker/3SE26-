@@ -1,3 +1,4 @@
+import time
 from typing import Protocol
 
 import numpy as np
@@ -10,6 +11,16 @@ from rf_transmitter.safety import (
     validate_iq_samples,
     validate_sample_rate,
 )
+
+
+_PLUTO_IQ_FULL_SCALE = 1 << 14
+
+
+def _pluto_iq_codes(samples: np.ndarray) -> np.ndarray:
+    raw_samples = np.empty(samples.shape, dtype=np.complex64)
+    raw_samples.real = np.rint(np.real(samples) * _PLUTO_IQ_FULL_SCALE).astype(np.int16)
+    raw_samples.imag = np.rint(np.imag(samples) * _PLUTO_IQ_FULL_SCALE).astype(np.int16)
+    return raw_samples
 
 
 class TxDevice(Protocol):
@@ -44,6 +55,8 @@ class PlutoTxDevice:
         except ImportError as error:
             raise RuntimeError("install .[hardware] to use Pluto") from error
         self._device = adi.Pluto(uri=uri)
+        self._sample_rate_hz = sample_rate_hz
+        self._sleep = time.sleep
         self._device.sample_rate = sample_rate_hz
         self._device.tx_lo = center_frequency_hz
         self._device.tx_hardwaregain_chan0 = gain_db
@@ -54,7 +67,19 @@ class PlutoTxDevice:
             return
         require_arm_token(arm_token)
         validate_iq_samples(samples)
-        self._device.tx(samples)
+        self._device.tx_cyclic_buffer = True
+        self._device.tx(_pluto_iq_codes(samples))
+        txdac = getattr(self._device, "_txdac", None)
+        sync_start = getattr(txdac, "attrs", {}).get("sync_start_enable")
+        if sync_start is not None:
+            sync_start.value = "arm"
+        sample_rate_hz = getattr(self, "_sample_rate_hz", None)
+        sleeper = getattr(self, "_sleep", None)
+        if sample_rate_hz is not None and sleeper is not None:
+            sleeper(samples.size / sample_rate_hz)
 
     def stop(self) -> None:
-        self._device.tx_destroy_buffer()
+        try:
+            self._device.tx_hardwaregain_chan0 = -89.75
+        finally:
+            self._device.tx_destroy_buffer()
