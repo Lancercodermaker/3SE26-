@@ -10,7 +10,7 @@
 flowchart LR
     Referee["radar_referee / judge context"] -->|/judge/radar_context| Wrapper["sdr_receiver_py_wrapper (rclpy)"]
     Wrapper -->|patch state/control| Core["Python v67 receiver core"]
-    Core -->|pyadi-iio| SDR["AD936x/Pluto-like SDR ip:192.168.2.1"]
+    Core -->|pyadi-iio| SDR["AD936x/Pluto-like RX SDR ip:192.168.4.2"]
     Core -->|decoded frames via patched hooks| Wrapper
     Wrapper -->|/sdr/jam_code| Radar["radar project"]
     Wrapper -->|/sdr/radar_wireless/raw_frame| Radar

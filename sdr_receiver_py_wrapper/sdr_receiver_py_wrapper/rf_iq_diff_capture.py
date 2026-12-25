@@ -264,7 +264,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Capture IQ and compare TX off/on spectra at one SDR center frequency."
     )
-    parser.add_argument("--uri", default="ip:192.168.2.1")
+    parser.add_argument("--uri", default="ip:192.168.4.2")
     parser.add_argument("--sample-rate", type=int, default=2_500_000)
     parser.add_argument("--buffer-size", type=int, default=160_000)
     parser.add_argument("--captures", type=int, default=12, help="RX buffers per phase")

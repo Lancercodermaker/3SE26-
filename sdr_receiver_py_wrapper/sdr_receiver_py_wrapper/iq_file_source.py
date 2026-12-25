@@ -11,6 +11,9 @@ import numpy as np
 class IqFilePluto:
     """Small Pluto-compatible source that replays little-endian complex64 IQ files."""
 
+    _ADC_CODE_SCALE = 2048.0
+    _VALID_INPUT_UNITS = frozenset(("auto", "normalized", "adc_codes"))
+
     def __init__(
         self,
         path: str,
@@ -19,6 +22,7 @@ class IqFilePluto:
         throttle: bool = True,
         center_hz: float = 0.0,
         start_offset_sec: float = 0.0,
+        input_units: str = "auto",
         logger: Optional[Callable[[str], None]] = None,
     ) -> None:
         self.path = Path(os.path.expandvars(str(path))).expanduser()
@@ -33,6 +37,19 @@ class IqFilePluto:
         self._samples = np.memmap(self.path, dtype=np.dtype("<c8"), mode="r")
         if self._samples.size <= 0:
             raise ValueError(f"IQ source file is empty: {self.path}")
+
+        requested_units = str(input_units).strip().lower()
+        if requested_units not in self._VALID_INPUT_UNITS:
+            choices = ", ".join(sorted(self._VALID_INPUT_UNITS))
+            raise ValueError(f"input_units must be one of: {choices}")
+        self.input_units = (
+            self._detect_input_units()
+            if requested_units == "auto"
+            else requested_units
+        )
+        self.sample_scale = (
+            self._ADC_CODE_SCALE if self.input_units == "normalized" else 1.0
+        )
 
         self._sample_rate = 2_500_000.0
         self.rx_buffer_size = 160_000
@@ -53,7 +70,8 @@ class IqFilePluto:
         self.logger(
             "IQ file source enabled: "
             f"path={self.path} samples={self._samples.size} loop={self.loop} "
-            f"throttle={self.throttle} center_hz={self.center_hz:.0f}"
+            f"throttle={self.throttle} center_hz={self.center_hz:.0f} "
+            f"input_units={self.input_units} sample_scale={self.sample_scale:g}"
         )
 
     @property
@@ -86,6 +104,12 @@ class IqFilePluto:
         block_size = max(1, int(getattr(self, "rx_buffer_size", 160_000) or 160_000))
         self._throttle(block_size)
         raw = self._read_block(block_size)
+        if self.sample_scale != 1.0:
+            raw = np.multiply(
+                raw,
+                np.float32(self.sample_scale),
+                dtype=np.complex64,
+            )
         shifted = self._apply_virtual_lo(raw)
         self._absolute_sample += int(raw.size)
         return shifted
@@ -128,6 +152,19 @@ class IqFilePluto:
         if len(chunks) == 1:
             return chunks[0]
         return np.concatenate(chunks).astype(np.complex64, copy=False)
+
+    def _detect_input_units(self) -> str:
+        probe_size = min(int(self._samples.size), 1_000_000)
+        probe = np.asarray(self._samples[:probe_size], dtype=np.complex64)
+        components = np.concatenate((probe.real, probe.imag))
+        finite = components[np.isfinite(components)]
+        if finite.size == 0:
+            return "adc_codes"
+        component_peak = float(np.max(np.abs(finite)))
+        fractional = np.abs(finite - np.rint(finite))
+        if component_peak <= 1.000001 and bool(np.any(fractional > 1e-6)):
+            return "normalized"
+        return "adc_codes"
 
     def _apply_virtual_lo(self, raw: np.ndarray) -> np.ndarray:
         if not self.center_hz or not getattr(self, "rx_lo", 0):

@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "pass": true,
+      "assertion": "assert_zero_jamcode_pregame",
+      "detail": "No JamCode sent during pregame phases"
+    },
+    {
+      "pass": true,
+      "assertion": "assert_no_post_end_output",
+      "detail": "No JamCode sent after match ended"
+    },
+    {
+      "pass": true,
+      "assertion": "assert_game_progress_sequence",
+      "detail": "game_progress is monotonically non-decreasing"
+    },
+    {
+      "pass": true,
+      "assertion": "assert_referee_online_during_match",
+      "detail": "Referee online during all active phases"
+    },
+    {
+      "pass": true,
+      "assertion": "assert_exact_key_send_count",
+      "detail": "Key send count matches expected: 3"
+    },
+    {
+      "pass": true,
+      "assertion": "assert_level_progression",
+      "detail": "Level progression verified: expected [0, 3, 1, 2, 3, 0] found in [0, 3, 1, 2, 3, 0]"
+    }
+  ],
+  "pass": true,
+  "timestamp": 1785051409.0883582
+}

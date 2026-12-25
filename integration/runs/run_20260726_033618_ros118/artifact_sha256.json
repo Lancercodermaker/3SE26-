@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "artifacts": {
+    "assertions.json": "459a5ab5bc6d410490ca89cc931f3bb73c4f773f3f9caa4234a47762d7aaadfe",
+    "doctor.json": "32f205dea72ec222f072423c04a02d385a24049a7f2424d00dc875d4b2412847",
+    "jam_code.jsonl": "f98f7e8e89fc69b85bcdf3bf980087241168c67f29fcc66ef42aa8ff2b92e156",
+    "processes.json": "171828d4167b4a3a477dd1a77bd4be3a8689e91ae99677b665aaf1202a86fd18",
+    "radar.log": "6073b20a8b2b5b6133ef390df283ad8361ad96debf9ae6f3f0229bdd71d8ecfe",
+    "radar_context.jsonl": "6af1070c7bf718e2f631d8f9082fd6c5ff34be6221bcf75ae061841dce09ceaa",
+    "receiver.log": "87336a16ede769a02d44dd3cb6149172ef093adc61bf4001adf6bf9a9cc92c90",
+    "referee_simulator.log": "620d88ee32429ff18011b791c58d91e7ab3fbefd37615066c13964cd37f6667a",
+    "ros_topics.json": "7a2a96a087e0a290aa0d3062d803b800e38c0d0acfafd10c1be54fac12374c12",
+    "run.json": "55289bd60ed468ba0e029383806ed0baa988302d9d2facc777a5c7984ee7bd1d",
+    "scenario.yaml": "9c0301b3c8bf2da585287935a4c86b7bee0a349785924ca4bd12fd3113f9470a",
+    "serial_rx.bin": "85e8b13148a1a361e97cf7f91560aa64c1f6e1815ae8b7f320eb171d2542bdfd",
+    "serial_tx.bin": "ccde8f25de622e5e678e8c4c4bea977b043a48361ce945823ce55787f8182b11"
+  },
+  "timestamp": 1785051409.164165
+}

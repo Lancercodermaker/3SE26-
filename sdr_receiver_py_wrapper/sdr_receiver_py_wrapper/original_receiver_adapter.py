@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
+import ctypes
 import importlib.util
 import os
 from pathlib import Path
@@ -96,6 +97,45 @@ def _install_adi_import_stub() -> None:
     sys.modules["adi"] = adi_stub
 
 
+def _preload_compatible_libiio(
+    *,
+    platform_name: Optional[str] = None,
+    environ: Optional[Mapping] = None,
+    home: Optional[Path] = None,
+    loader=None,
+) -> Optional[Path]:
+    """Preload a user-local libiio before pylibiio resolves process symbols."""
+
+    platform_name = os.name if platform_name is None else platform_name
+    if platform_name != "posix":
+        return None
+    environ = os.environ if environ is None else environ
+    home = Path.home() if home is None else Path(home)
+    loader = ctypes.CDLL if loader is None else loader
+    candidates = []
+    requested = str(environ.get("SDR_RECEIVER_LIBIIO_PATH", "")).strip()
+    if requested:
+        candidates.append(Path(requested).expanduser())
+    local_lib_dir = home / ".local" / "libiio-0.25" / "lib"
+    candidates.extend(
+        local_lib_dir / filename
+        for filename in ("libiio.so.0.25", "libiio.so.0", "libiio.so")
+    )
+
+    seen = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key in seen or not candidate.is_file():
+            continue
+        seen.add(key)
+        try:
+            loader(key, ctypes.RTLD_GLOBAL)
+        except OSError:
+            continue
+        return candidate
+    return None
+
+
 def load_original_module(
     script_path: Optional[str] = None,
     *,
@@ -106,6 +146,8 @@ def load_original_module(
 
     if allow_adi_import_stub:
         _install_adi_import_stub()
+    else:
+        _preload_compatible_libiio()
 
     unique_name = f"{module_name}_{abs(hash(str(path.resolve())))}"
     spec = importlib.util.spec_from_file_location(unique_name, str(path))

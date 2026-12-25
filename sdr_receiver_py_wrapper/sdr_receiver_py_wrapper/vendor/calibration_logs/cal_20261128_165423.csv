@@ -1,0 +1,2 @@
+timestamp,stage,dwell_sec,score,class,rescue,offset_khz,gain,rf_bw_khz,filter,adc_rms,rf_state,ac_raw,ac,ac_admit_ratio,hdr_drop,sof,crc8,crc8_rate,crc16,crc16_rate,crc16_crc8_ratio,crc16_fail,frame_reject,frame_pending,demod_ms,loop_ms
+2026-11-28 16:54:25,seed,2.50,-50.66,NO_LOCK,L2,80,30,660,hist248,1.1422,SATURATED,0,0,0.000,0,0,0,0.000,0,0.000,0.000,0,0,0,0.00,64.27

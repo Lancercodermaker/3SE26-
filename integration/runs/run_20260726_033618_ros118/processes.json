@@ -1,0 +1,29 @@
+{
+  "radar": {
+    "command": [
+      "/mnt/e/3SE26-worktrees/wsl-protocol-integration/install/radar_referee/lib/radar_referee/radar_protocol_slice",
+      "--ros-args",
+      "-p",
+      "serial_port:=/dev/pts/2"
+    ],
+    "pid": 398,
+    "start_time": 91.067784978,
+    "end_time": 127.821738753,
+    "exit_code": -9,
+    "elapsed_sec": 36.753953775,
+    "ownership_token": "6878f71b44184bd3a942686cbeb4b903"
+  },
+  "mock_jamcode": {
+    "command": [
+      "/usr/bin/python3",
+      "-m",
+      "integration.wsl_closed_loop.mock_jam_code_publisher"
+    ],
+    "pid": 399,
+    "start_time": 91.072485933,
+    "end_time": 127.821739566,
+    "exit_code": 0,
+    "elapsed_sec": 36.74925363300001,
+    "ownership_token": "6878f71b44184bd3a942686cbeb4b903"
+  }
+}

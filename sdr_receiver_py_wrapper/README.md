@@ -156,7 +156,12 @@ This smoke path verifies `IQ file -> wrapper demod -> /sdr/jam_code -> radar-sid
 
 Key parameters:
 
-- `iq_source_path`: little-endian NumPy `complex64` IQ file path.
+- `iq_source_path`: little-endian NumPy `complex64` IQ file path. The file
+  source auto-detects normalized floating-point IQ (components within ±1 with
+  fractional values) and restores it to Pluto's ±2048 ADC-code domain before
+  v67 processing; ADC-code recordings are preserved. Use
+  `IqFilePluto(..., input_units="normalized"|"adc_codes")` when a source
+  requires an explicit override.
 - `iq_source_loop`: loop at EOF; useful for long closed-loop validation.
 - `iq_source_throttle`: replay at approximately real-time speed from `sample_rate/rx_buffer_size`.
 - `iq_source_sample_rate`: IQ file sample rate. Use `2000000` for `RX_BLUE_2.c64` and `RX_RED_2.c64`.

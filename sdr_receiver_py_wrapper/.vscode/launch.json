@@ -1,0 +1,32 @@
+{
+  "configurations": [
+    {
+      "type": "debugpy",
+      "python": "E:/iq_recevier/sdr/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "request": "launch",
+      "cwd": "E:/3SE26-worktrees/wsl-protocol-integration/sdr_receiver_py_wrapper",
+      "program": "E:\\3SE26-worktrees\\wsl-protocol-integration\\sdr_receiver_py_wrapper\\receive_v66.py",
+      "name": "v66 交互接收端"
+    },
+    {
+      "type": "debugpy",
+      "python": "E:/iq_recevier/sdr/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "request": "launch",
+      "cwd": "E:/3SE26-worktrees/wsl-protocol-integration/sdr_receiver_py_wrapper",
+      "program": "E:\\3SE26-worktrees\\wsl-protocol-integration\\sdr_receiver_py_wrapper\\receive_red_l1.py",
+      "name": "接收红方 L1"
+    },
+    {
+      "type": "debugpy",
+      "python": "E:/iq_recevier/sdr/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "request": "launch",
+      "cwd": "E:/3SE26-worktrees/wsl-protocol-integration/sdr_receiver_py_wrapper",
+      "program": "E:\\3SE26-worktrees\\wsl-protocol-integration\\sdr_receiver_py_wrapper\\sdr_receiver_py_wrapper\\vendor\\receiving_messages_adaptive_filter_v67_l2cal_20260505_l2rescue_80k_g40.py",
+      "name": "调试 v67 接收端"
+    }
+  ],
+  "version": "0.2.0"
+}

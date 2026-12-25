@@ -10,7 +10,7 @@
 - ROS2 Humble
 - `colcon`
 - `libiio` 与 `iio_info`
-- 接收端 SDR 可通过 `ip:192.168.2.1` 访问
+- 接收端 SDR 可通过 `ip:192.168.4.2` 访问
 - 雷达工程能够发布 `/judge/radar_context`
 
 常用依赖安装：
@@ -127,7 +127,7 @@ profile_sets:
 先确认接收端 SDR 可访问：
 
 ```bash
-iio_info -u ip:192.168.2.1
+iio_info -u ip:192.168.4.2
 ```
 
 期望看到：
@@ -372,7 +372,7 @@ sudo systemctl stop sdr_receiver.service
 
 赛前确认：
 
-- `iio_info -u ip:192.168.2.1` 通过。
+- `iio_info -u ip:192.168.4.2` 通过。
 - `match_slot` 与 `front_end_id` 正确。
 - `competition_profiles.yaml` 覆盖当前红蓝方和目标。
 - 雷达工程发布 `/judge/radar_context`。

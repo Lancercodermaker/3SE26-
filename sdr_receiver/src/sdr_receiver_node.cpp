@@ -180,7 +180,7 @@ public:
 
         const bool use_real_sdr = this->declare_parameter<bool>("use_real_sdr", true);
         const bool fallback_to_mock = this->declare_parameter<bool>("fallback_to_mock", run_mode_ == "debug");
-        const std::string sdr_uri = this->declare_parameter<std::string>("sdr_uri", "ip:192.168.2.1");
+        const std::string sdr_uri = this->declare_parameter<std::string>("sdr_uri", "ip:192.168.4.2");
 
         tune_.team = team_from_string(team_param);
         tune_.target = target_from_string(target_param);

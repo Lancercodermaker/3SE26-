@@ -115,7 +115,7 @@ def _write_results(path: str, args, results: list[dict]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Measure rough SDR power around INFO/JAM frequencies.")
-    parser.add_argument("--uri", default="ip:192.168.2.1")
+    parser.add_argument("--uri", default="ip:192.168.4.2")
     parser.add_argument("--sample-rate", type=int, default=2_500_000)
     parser.add_argument("--buffer-size", type=int, default=160_000)
     parser.add_argument("--gain", type=int, default=60)

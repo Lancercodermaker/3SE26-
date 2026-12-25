@@ -18,6 +18,7 @@ CLASSIFICATIONS = {
     "RX_BLUE_ganrao_3": ("confirmed_oracle", "fcYqTc", "expected key fcYqTc"),
     # candidate — physical decode, no truth claim
     "raw_data_1_本场己方为红方\\raw_data.bin": ("candidate", None, None),
+    "blue_info_1M\\blue_info_1M.fc32": ("candidate", None, None),
     # context_negative — physical decode but zero JamCode output
     "RX_BLUE": ("context_negative", "UNKNOWN", "zero JamCode expected"),
     "RX_BLUE (2)": ("context_negative", "UNKNOWN", "zero JamCode expected"),

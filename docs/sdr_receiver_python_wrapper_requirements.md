@@ -29,7 +29,7 @@
 
 接收端必须继续使用 Python v67 脚本中的核心算法与参数，包括但不限于:
 
-- Pluto/AD936x `adi.Pluto("ip:192.168.2.1")` 接收链路。
+- Pluto/AD936x `adi.Pluto("ip:192.168.4.2")` 接收链路。
 - `fast_demod()` 解调路径。
 - `validate_and_parse()` 协议解析路径。
 - `STATE`、`TUNE_CFG`、`RADAR_PARAMS`、`FILTER_PARAMS` 等核心状态与配置。
@@ -107,7 +107,7 @@ Radar 工程需要订阅 `/sdr/jam_code`，并由 radar_referee 侧负责将 key
 - ROS2 Humble
 - Python 3.10
 - pyadi-iio / libiio
-- SDR 前端通过 `ip:192.168.2.1` 访问
+- 接收端 SDR 前端通过 `ip:192.168.4.2` 访问
 
 必须提供:
 

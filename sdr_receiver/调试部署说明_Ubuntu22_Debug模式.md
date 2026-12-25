@@ -21,12 +21,12 @@ Debug 模式不要求裁判上下文闭环完整，也不要求雷达工程真�
 - Windows 电脑连接两块 SDR 发射板。
 - Ubuntu 22.04 雷达主机连接一块 SDR 接收板。
 - 发射端使用需求分析文档中提到的 `SDR_GUI_v3.0` 发射端工程。
-- 接收端 SDR 常用地址为 `ip:192.168.2.1`。
+- 接收端 SDR 常用地址为 `ip:192.168.4.2`。
 
 Ubuntu 主机先检查 SDR：
 
 ```bash
-iio_info -u ip:192.168.2.1
+iio_info -u ip:192.168.4.2
 ```
 
 如果看不到 `ad9361-phy` 或 `cf-ad9361-lpc`，先不要跑 ROS2，优先检查 USB 网卡、IP、线缆、电源、驱动。
@@ -141,7 +141,7 @@ ros2 run sdr_receiver sdr_receiver_node --ros-args \
   -p auto_context_control:=false \
   -p use_real_sdr:=true \
   -p fallback_to_mock:=false \
-  -p sdr_uri:=ip:192.168.2.1 \
+  -p sdr_uri:=ip:192.168.4.2 \
   -p team:=RED \
   -p target:=L1 \
   -p terminal_ui:=true \
@@ -173,7 +173,7 @@ echo "$LOG_DIR"
   ip -br addr
   source /opt/ros/humble/setup.bash
   ros2 --version || true
-  iio_info -u ip:192.168.2.1 | head -100 || true
+  iio_info -u ip:192.168.4.2 | head -100 || true
 } 2>&1 | tee "$LOG_DIR/baseline.txt"
 ```
 
@@ -191,7 +191,7 @@ ros2 run sdr_receiver sdr_receiver_node --ros-args \
   -p auto_context_control:=false \
   -p use_real_sdr:=true \
   -p fallback_to_mock:=false \
-  -p sdr_uri:=ip:192.168.2.1 \
+  -p sdr_uri:=ip:192.168.4.2 \
   -p team:=RED \
   -p target:=L1 \
   -p terminal_ui:=true \

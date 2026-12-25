@@ -6,7 +6,7 @@
 - ROS2 Humble
 - Python 3.10
 - `pyadi-iio`
-- libiio 能访问 SDR 前端 `ip:192.168.2.1`
+- libiio 能访问接收端 SDR `ip:192.168.4.2`
 
 ## 1. 安装系统依赖
 

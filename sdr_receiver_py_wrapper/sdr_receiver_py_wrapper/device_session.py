@@ -4,6 +4,8 @@ import time
 from dataclasses import dataclass
 from threading import RLock
 
+import numpy as np
+
 
 class DeviceConnectionError(RuntimeError):
     """A receiver backend could not be connected or configured."""
@@ -118,6 +120,8 @@ class DeviceSession:
             try:
                 backend = self._require_backend_locked()
                 iq = backend.rx()
+                if isinstance(iq, np.ndarray) and iq.dtype == np.complex128:
+                    iq = np.asarray(iq, dtype=np.complex64)
             except Exception as exc:
                 self._read_errors += 1
                 try:

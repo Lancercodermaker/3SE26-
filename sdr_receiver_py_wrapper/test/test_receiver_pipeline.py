@@ -3220,7 +3220,7 @@ def test_pipeline_rejects_wrong_input_contracts(receiver_node_module):
 
 
 EXPECTED_DEFAULTS = {
-    "sdr_uri": "ip:192.168.2.1",
+    "sdr_uri": "ip:192.168.4.2",
     "decoder_primary": "improved_v67",
     "decoder_shadow": "",
     "acquisition_queue_size": 8,

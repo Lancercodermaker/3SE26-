@@ -397,6 +397,97 @@ def test_bundled_vendor_reset_removes_stale_l1_jam_rf_gate_before_l2():
     assert module.jam_rf_gate_status() == ("L2", "rf-classified")
 
 
+def test_bundled_vendor_assembles_jam_frame_across_demod_candidate_pools():
+    adapter = ReceiverCoreAdapter()
+    module = adapter.load(allow_adi_import_stub=True)
+    module.TUNE_CFG.update(TEAM="BLUE", TARGET="L1")
+    module.STATE["BIT_POOLS"].clear()
+    module.STATE["JAM_KEYS"]["L1"] = "---"
+    module.STATE["JAM_KEYS_CNT"]["L1"] = 0
+
+    first_air_payload = bytes.fromhex("CCCCCCCCCCCCCCCCCCCCA506000791")
+    second_air_payload = bytes.fromhex("060A61626364656616E2DDDDDDDDDD")
+    candidates = [
+        (0, 2.0, "".join(f"{byte:08b}" for byte in first_air_payload)),
+        (1, 2.0, "".join(f"{byte:08b}" for byte in second_air_payload)),
+    ]
+
+    assert module.append_chunk_candidates("L1", candidates) == 2
+    delta = module.process_pool(
+        module.chunk_pool_key("L1"),
+        max_bits=module.INFO_CHUNK_POOL_MAX_BITS,
+        keep_bits=module.INFO_CHUNK_POOL_KEEP_BITS,
+        stale_keep_bits=module.INFO_CHUNK_POOL_STALE_KEEP_BITS,
+        source="direct",
+    )
+
+    assert delta["CRC16"] == 1
+    assert module.STATE["JAM_KEYS"]["L1"] == "abcdef"
+    assert module.STATE["JAM_KEYS_CNT"]["L1"] == 1
+
+
+def test_bundled_vendor_accepts_reflected_8408_crc16_with_ffff_init():
+    adapter = ReceiverCoreAdapter()
+    module = adapter.load(allow_adi_import_stub=True)
+    frame = bytes.fromhex(
+        "a51800086e010a6801a602c8009202ce008e037c002b0379002e055c0130030288"
+    )
+
+    assert module.crc16_mode_for_frame(0x0A01, frame) == "reflected-8408-init-ffff"
+
+
+def test_bundled_vendor_resamples_47_sps_info_timing_to_52_sps():
+    adapter = ReceiverCoreAdapter()
+    module = adapter.load(allow_adi_import_stub=True)
+    samples = np.repeat(
+        np.asarray([1 + 0j, 2 + 0j, 3 + 0j], dtype=np.complex64), 47
+    )
+
+    adapted = module.resample_info_timing_compat(samples)
+
+    assert adapted.dtype == np.complex64
+    assert adapted.shape == (156,)
+    np.testing.assert_allclose(adapted[[26, 78, 130]], [1 + 0j, 2 + 0j, 3 + 0j])
+
+
+def test_bundled_vendor_uses_47_sps_info_fallback_after_nominal_miss():
+    adapter = ReceiverCoreAdapter()
+    module = adapter.load(allow_adi_import_stub=True)
+    module.TUNE_CFG.update(TEAM="BLUE", TARGET="INFO")
+    module.STATE["INFO_TIMING_COMPAT_ACTIVE"] = False
+    calls = []
+
+    def fast_demod_once(samples, ac_target):
+        calls.append((len(samples), ac_target))
+        if len(calls) == 2:
+            module.STATE["STATS"]["AC"] += 10
+            return True
+        return False
+
+    module._fast_demod_once = fast_demod_once
+
+    assert module.fast_demod(np.ones(470, dtype=np.complex64), module.AC_INFO) is True
+    assert calls == [(470, module.AC_INFO), (520, module.AC_INFO)]
+    assert module.STATE["INFO_TIMING_COMPAT_ACTIVE"] is True
+
+
+def test_adapter_preloads_user_libiio_before_importing_pyadi(tmp_path):
+    library = tmp_path / ".local" / "libiio-0.25" / "lib" / "libiio.so.0.25"
+    library.parent.mkdir(parents=True)
+    library.touch()
+    loaded = []
+
+    result = adapter_module._preload_compatible_libiio(
+        platform_name="posix",
+        environ={},
+        home=tmp_path,
+        loader=lambda path, mode: loaded.append((path, mode)),
+    )
+
+    assert result == library
+    assert loaded == [(str(library), adapter_module.ctypes.RTLD_GLOBAL)]
+
+
 def test_bundled_adapter_preserves_zero_manual_info_gain():
     adapter = ReceiverCoreAdapter()
     module = adapter.load(allow_adi_import_stub=True)

@@ -24,7 +24,7 @@ def generate_launch_description():
             DeclareLaunchArgument("profile_path", default_value=""),
             DeclareLaunchArgument("match_slot", default_value="bo3_game1"),
             DeclareLaunchArgument("front_end_id", default_value="front_end_A"),
-            DeclareLaunchArgument("sdr_uri", default_value="ip:192.168.2.1"),
+            DeclareLaunchArgument("sdr_uri", default_value="ip:192.168.4.2"),
             DeclareLaunchArgument("decoder_primary", default_value="improved_v67"),
             DeclareLaunchArgument("decoder_shadow", default_value=""),
             DeclareLaunchArgument("acquisition_queue_size", default_value="8"),

@@ -9,7 +9,7 @@
 namespace sdr_receiver {
 
 struct PlutoSdrConfig {
-    std::string uri = "ip:192.168.2.1";
+    std::string uri = "ip:192.168.4.2";
     int64_t sample_rate = 2'500'000;
     int64_t rx_lo = 433'200'000;
     int64_t rf_bandwidth = 540'000;

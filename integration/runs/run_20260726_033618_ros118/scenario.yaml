@@ -1,0 +1,143 @@
+# Compressed Full Match Scenario (Logical Time ~60s)
+#
+# Full lifecycle with deterministic synthetic keys:
+#   offline → pregame_self_check (L3, ~5s) → L3→L1 reset → pregame_ready →
+#   countdown → in_match (L1/K1 → L2/K2 → L3/K3) → ended
+#
+# All keys are synthetic_protocol_key — never official oracle values.
+
+events:
+  # ── Pregame ──
+  - id: "cm_offline"
+    at_ms: 0
+    phase: offline
+    game_progress: 0
+    radar_level: 0
+    key_mutable: false
+    referee_online: false
+    forbidden_key_send: true
+
+  - id: "cm_serial_online"
+    at_ms: 500
+    phase: pregame_self_check
+    game_progress: 1
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+
+  - id: "cm_pregame_l3"
+    at_ms: 3000
+    phase: pregame_self_check
+    game_progress: 2
+    radar_level: 3
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+
+  - id: "cm_l3_to_l1_reset"
+    at_ms: 5000
+    phase: pregame_ready
+    game_progress: 2
+    radar_level: 1
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+
+  - id: "cm_countdown"
+    at_ms: 8000
+    phase: pregame_ready
+    game_progress: 3
+    radar_level: 1
+    key_mutable: false
+    referee_online: true
+    forbidden_key_send: true
+
+  # ── In-Match: L1 + K1 ──
+  - id: "cm_match_start"
+    at_ms: 10000
+    phase: in_match
+    game_progress: 4
+    radar_level: 1
+    key_mutable: true
+    referee_online: true
+    expected_context:
+      game_progress: 4
+      radar_level: 1
+      key_mutable: true
+
+  - id: "cm_l1_k1_decode"
+    at_ms: 12000
+    phase: in_match
+    game_progress: 4
+    radar_level: 1
+    key_mutable: true
+    referee_online: true
+    key: "K1K1K1"
+    expected_key_send_count: 1
+    expected_context:
+      radar_level: 1
+      key: "K1K1K1"
+      note: "synthetic_protocol_key"
+
+  # ── L2 + K2 (referee promotes after accepting K1 type-2) ──
+  - id: "cm_l2_promotion"
+    at_ms: 14000
+    phase: in_match
+    game_progress: 4
+    radar_level: 2
+    key_mutable: true
+    referee_online: true
+    expected_context:
+      radar_level: 2
+      note: "L1→L2 promotion after K1 type-2 accepted"
+
+  - id: "cm_l2_k2_decode"
+    at_ms: 16000
+    phase: in_match
+    game_progress: 4
+    radar_level: 2
+    key_mutable: true
+    referee_online: true
+    key: "K2K2K2"
+    expected_key_send_count: 1
+    expected_context:
+      radar_level: 2
+      key: "K2K2K2"
+      note: "synthetic_protocol_key"
+
+  # ── L3 + K3 (referee promotes after accepting K2 type-2) ──
+  - id: "cm_l3_promotion"
+    at_ms: 18000
+    phase: in_match
+    game_progress: 4
+    radar_level: 3
+    key_mutable: true
+    referee_online: true
+    expected_context:
+      radar_level: 3
+      note: "L2→L3 promotion after K2 type-2 accepted"
+
+  - id: "cm_l3_k3_decode"
+    at_ms: 20000
+    phase: in_match
+    game_progress: 4
+    radar_level: 3
+    key_mutable: true
+    referee_online: true
+    key: "K3K3K3"
+    expected_key_send_count: 1
+    expected_context:
+      radar_level: 3
+      key: "K3K3K3"
+      note: "synthetic_protocol_key; final key"
+
+  # ── Match End ──
+  - id: "cm_match_ended"
+    at_ms: 25000
+    phase: ended
+    game_progress: 5
+    radar_level: 0
+    key_mutable: false
+    referee_online: false
+    forbidden_key_send: true

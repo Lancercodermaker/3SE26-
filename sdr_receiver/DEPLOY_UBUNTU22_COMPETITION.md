@@ -10,7 +10,7 @@ Target machine:
 - ROS2 Humble
 - `colcon`
 - `libiio` and `iio_info`
-- SDR front end reachable at `ip:192.168.2.1`
+- Receiver SDR front end reachable at `ip:192.168.4.2`
 - Radar project publishes judge context on `/judge/radar_context`
 
 Install common dependencies:
@@ -95,7 +95,7 @@ Competition mode will not silently borrow another BO3 game, front end, team, or 
 Check SDR connectivity:
 
 ```bash
-iio_info -u ip:192.168.2.1
+iio_info -u ip:192.168.4.2
 ```
 
 Expected result:
@@ -334,7 +334,7 @@ journalctl -u sdr_receiver.service -f
 
 Before match:
 
-- `iio_info -u ip:192.168.2.1` passes.
+- `iio_info -u ip:192.168.4.2` passes.
 - Correct `match_slot` and `front_end_id` are selected.
 - `competition_profiles.yaml` has entries for current team and targets.
 - Radar project publishes `/judge/radar_context`.

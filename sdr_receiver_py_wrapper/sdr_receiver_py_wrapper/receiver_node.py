@@ -90,7 +90,7 @@ class ReceiverPipelineResult:
 class ReceiverFoundationConfig:
     """Validated construction inputs shared by acquisition, RF, and recording."""
 
-    sdr_uri: str = "ip:192.168.2.1"
+    sdr_uri: str = "ip:192.168.4.2"
     decoder_primary: str = PRIMARY_DECODER_ID
     decoder_shadow: str = ""
     acquisition_queue_size: int = 8
@@ -1839,7 +1839,7 @@ class SdrReceiverPyWrapperNode(Node):
         self.declare_parameter("profile_path", "")
         self.declare_parameter("match_slot", "bo3_game1")
         self.declare_parameter("front_end_id", "front_end_A")
-        self.declare_parameter("sdr_uri", "ip:192.168.2.1")
+        self.declare_parameter("sdr_uri", "ip:192.168.4.2")
         self.declare_parameter("decoder_primary", "improved_v67")
         self.declare_parameter("decoder_shadow", "")
         self.declare_parameter("acquisition_queue_size", 8)

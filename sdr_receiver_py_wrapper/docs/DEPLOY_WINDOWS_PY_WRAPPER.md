@@ -29,7 +29,7 @@ Git 可选
 Analog Devices libiio Windows runtime
 pyadi-iio
 PlutoSDR 通过 USB 网络或以太网可访问
-默认 URI: ip:192.168.2.1
+默认 URI: ip:192.168.4.2
 ```
 
 Pluto/AD936x 接收端硬件增益最高是 `73 dB`。本 wrapper 的 sweep/probe 工具会把高于 73 的候选裁剪到 73，不要把 80 当作有效 RX gain。
@@ -128,13 +128,13 @@ Get-FileHash .\dist\sdr_receiver_py_wrapper-0.1.0.tar.gz -Algorithm SHA256
 先确认 Pluto 网络可达：
 
 ```powershell
-ping 192.168.2.1
+ping 192.168.4.2
 ```
 
 如果安装了 libiio 工具，确认 IIO context：
 
 ```powershell
-iio_info -u ip:192.168.2.1
+iio_info -u ip:192.168.4.2
 ```
 
 如果 `iio_info` 不存在，说明 libiio command line tools 没进 `PATH`，但 Python 仍可能通过 pyadi-iio 工作。可以用下面的最小 Python 检查：
@@ -142,7 +142,7 @@ iio_info -u ip:192.168.2.1
 ```powershell
 @'
 import adi
-sdr = adi.Pluto("ip:192.168.2.1")
+sdr = adi.Pluto("ip:192.168.4.2")
 print("sample_rate", sdr.sample_rate)
 print("rx_lo", sdr.rx_lo)
 '@ | python -
@@ -151,7 +151,7 @@ print("rx_lo", sdr.rx_lo)
 也可以改用一行：
 
 ```powershell
-python -c "import adi; sdr=adi.Pluto('ip:192.168.2.1'); print('sample_rate', sdr.sample_rate); print('rx_lo', sdr.rx_lo)"
+python -c "import adi; sdr=adi.Pluto('ip:192.168.4.2'); print('sample_rate', sdr.sample_rate); print('rx_lo', sdr.rx_lo)"
 ```
 
 ## 7. Windows 运行 RF 工具
@@ -268,8 +268,8 @@ python -m sdr_receiver_py_wrapper.offline_smoke_test --allow-adi-stub
 检查：
 
 ```powershell
-ping 192.168.2.1
-iio_info -u ip:192.168.2.1
+ping 192.168.4.2
+iio_info -u ip:192.168.4.2
 ```
 
 如果 ping 不通，先处理 Windows 网络适配器、USB Ethernet/RNDIS、IP 地址和防火墙。

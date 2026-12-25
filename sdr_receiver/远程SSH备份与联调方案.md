@@ -221,7 +221,7 @@ echo "$LOG_DIR"
   ip -br addr
   source /opt/ros/humble/setup.bash
   ros2 --version || true
-  iio_info -u ip:192.168.2.1 | head -80 || true
+  iio_info -u ip:192.168.4.2 | head -80 || true
 } 2>&1 | tee "$LOG_DIR/baseline.txt"
 ```
 

@@ -2,6 +2,7 @@ import inspect
 import threading
 from dataclasses import FrozenInstanceError
 
+import numpy as np
 import pytest
 
 import sdr_receiver_py_wrapper.device_session as device_session_module
@@ -166,6 +167,19 @@ def test_set_gain_updates_known_snapshot_and_forces_manual_mode():
     assert backend.gain_control_mode_chan0 == "manual"
     assert backend.rx_hardwaregain_chan0 == 17
     assert session.snapshot() == {"rx_gain_db": 17}
+
+
+def test_read_normalizes_complex128_backend_iq_to_complex64():
+    backend = FakePlutoBackend(
+        iq=np.array([1 + 2j, 3 + 4j], dtype=np.complex128)
+    )
+    session = DeviceSession(lambda: backend)
+
+    samples = session.read()
+
+    assert type(samples) is np.ndarray
+    assert samples.dtype == np.complex64
+    np.testing.assert_array_equal(samples, np.array([1 + 2j, 3 + 4j], dtype=np.complex64))
 
 
 def test_configure_failure_does_not_commit_snapshot():

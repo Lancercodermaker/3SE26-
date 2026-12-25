@@ -60,6 +60,9 @@ else:
 RX_PATCH_TAG = "20260505_l2rescue_80k_g40"
 TX_SAMPLE_RATE = 1_000_000.0
 TX_SPS = 52.0
+INFO_TIMING_COMPAT_TX_SPS = 47.0
+INFO_TIMING_COMPAT_MIN_AC = 4
+INFO_TIMING_COMPAT_MISS_LIMIT = 3
 SYMBOL_RATE = TX_SAMPLE_RATE / TX_SPS
 SDR_FS = int(2.5e6)
 SPS = int(round(SDR_FS / SYMBOL_RATE))
@@ -302,6 +305,8 @@ TUNE_CFG = {"TEAM": "RED", "TARGET": "INFO"}
 LAST_SDR_CFG = {"KEY": None}
 
 STATE = {
+    "INFO_TIMING_COMPAT_ACTIVE": False,
+    "INFO_TIMING_COMPAT_MISS": 0,
     "INFO_L3_RESCUE": False,
     "INFO_L2_RESCUE": False,
     "INFO_L3_RESCUE_OFFSET_INDEX": 0,
@@ -740,6 +745,15 @@ def get_crc16_kermit(data):
     return crc & 0xFFFF
 
 
+def get_crc16_reflected_8408_init_ffff(data):
+    crc = 0xFFFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0x8408 if (crc & 1) else crc >> 1
+    return crc & 0xFFFF
+
+
 def cmd_allows_kermit_x3014_crc16(cmd_id):
     if cmd_id == 0x0A06:
         return JAM_ALT_CRC16_ENABLED
@@ -755,6 +769,8 @@ def crc16_mode_for_frame(cmd_id, frame_bytes):
         return "modbus"
     if cmd_allows_kermit_x3014_crc16(cmd_id) and (get_crc16_kermit(frame_no_crc) ^ JAM_ALT_CRC16_XOROUT) == got_crc:
         return "kermit-x3014"
+    if cmd_allows_kermit_x3014_crc16(cmd_id) and get_crc16_reflected_8408_init_ffff(frame_no_crc) == got_crc:
+        return "reflected-8408-init-ffff"
     return ""
 
 
@@ -803,6 +819,8 @@ def reset_tracking_state(clear_scores=True):
     STATE["TRACK"]["LOCK_UNTIL"] = 0.0
     STATE["TRACK"]["LAST_CRC16"] = 0.0
     STATE["TRACK"]["MISS"] = 0
+    STATE["INFO_TIMING_COMPAT_ACTIVE"] = False
+    STATE["INFO_TIMING_COMPAT_MISS"] = 0
 
 
 def prune_pools(preferred_key=None, max_pools=MAX_ACTIVE_POOLS):
@@ -812,7 +830,7 @@ def prune_pools(preferred_key=None, max_pools=MAX_ACTIVE_POOLS):
 
     def rank(key):
         preferred = 1 if key == preferred_key else 0
-        assembler = 1 if key == INFO_CHUNK_POOL_KEY else 0
+        assembler = 1 if is_chunk_pool_key(key) else 0
         return (preferred, assembler, STATE["POOL_SCORES"].get(key, 0.0), len(pools.get(key, "")))
 
     keep = set(sorted(pools, key=rank, reverse=True)[:max_pools])
@@ -822,7 +840,15 @@ def prune_pools(preferred_key=None, max_pools=MAX_ACTIVE_POOLS):
             STATE["POOL_SCORES"].pop(key, None)
 
 
-def append_info_chunk_candidates(chunk_candidates):
+def chunk_pool_key(target):
+    return (target, "chunks", 0, 0.0)
+
+
+def is_chunk_pool_key(pool_key):
+    return isinstance(pool_key, tuple) and len(pool_key) >= 2 and pool_key[1] == "chunks"
+
+
+def append_chunk_candidates(target, chunk_candidates):
     if not chunk_candidates:
         return 0
 
@@ -840,13 +866,18 @@ def append_info_chunk_candidates(chunk_candidates):
     if not selected:
         return 0
 
-    bit_pool = STATE["BIT_POOLS"].get(INFO_CHUNK_POOL_KEY, "")
+    pool_key = chunk_pool_key(target)
+    bit_pool = STATE["BIT_POOLS"].get(pool_key, "")
     bit_pool += "".join(payload for _idx_bin, _score, payload in selected)
     if len(bit_pool) > INFO_CHUNK_POOL_MAX_BITS:
         bit_pool = bit_pool[-INFO_CHUNK_POOL_KEEP_BITS:]
-    STATE["BIT_POOLS"][INFO_CHUNK_POOL_KEY] = bit_pool
+    STATE["BIT_POOLS"][pool_key] = bit_pool
     STATE["STATS"]["ASM_CHUNKS"] += len(selected)
     return len(selected)
+
+
+def append_info_chunk_candidates(chunk_candidates):
+    return append_chunk_candidates("INFO", chunk_candidates)
 
 
 def process_pool(
@@ -1223,12 +1254,14 @@ def prioritized_plans(plans):
     return sorted(plans, key=plan_score, reverse=True)
 
 
-def fast_demod(rx_data, ac_target):
+def _fast_demod_once(rx_data, ac_target):
     target = TUNE_CFG["TARGET"]
     cfg = get_effective_filter_params(target)
     p = get_effective_radio_params()
     rescue_mode = get_info_rescue_mode(target)
     info_rescue = rescue_mode is not None
+    use_chunk_assembler = info_rescue or target in ("L1", "L2", "L3")
+    assembler_pool_key = chunk_pool_key(target)
 
     rx_data = rx_data - np.mean(rx_data)
     digital_shift = p.get("digital_shift", 0)
@@ -1339,7 +1372,7 @@ def fast_demod(rx_data, ac_target):
                 seen_candidates.add(dedupe_key)
 
                 air_score = max(0.0, 2.0 - ac_errors - 0.5 * header_errors)
-                if info_rescue and target == "INFO":
+                if use_chunk_assembler:
                     chunk_candidates.append((int(round(idx / 216.0)), air_score, payload))
                 pool_air_scores[pool_key] = pool_air_scores.get(pool_key, 0.0) + air_score
                 if air_score > best_air_score:
@@ -1404,13 +1437,13 @@ def fast_demod(rx_data, ac_target):
             max_candidates=1,
         )
 
-    assembled_chunks = append_info_chunk_candidates(chunk_candidates) if info_rescue else 0
+    assembled_chunks = append_chunk_candidates(target, chunk_candidates) if use_chunk_assembler else 0
     if assembled_chunks:
         found = True
-        touched_pools.add(INFO_CHUNK_POOL_KEY)
+        touched_pools.add(assembler_pool_key)
         if best_air_profile is not None:
-            pool_profiles[INFO_CHUNK_POOL_KEY] = best_air_profile
-        pool_air_scores[INFO_CHUNK_POOL_KEY] = pool_air_scores.get(INFO_CHUNK_POOL_KEY, 0.0) + assembled_chunks * 0.5
+            pool_profiles[assembler_pool_key] = best_air_profile
+        pool_air_scores[assembler_pool_key] = pool_air_scores.get(assembler_pool_key, 0.0) + assembled_chunks * 0.5
 
     if found:
         pool_delta = {"SOF": 0, "CRC8": 0, "CRC16": 0}
@@ -1419,13 +1452,13 @@ def fast_demod(rx_data, ac_target):
         crc8_profile = None
         crc8_pool_key = None
         for pool_key in touched_pools:
-            if pool_key == INFO_CHUNK_POOL_KEY:
+            if is_chunk_pool_key(pool_key):
                 delta = process_pool(
                     pool_key,
                     max_bits=INFO_CHUNK_POOL_MAX_BITS,
                     keep_bits=INFO_CHUNK_POOL_KEEP_BITS,
                     stale_keep_bits=INFO_CHUNK_POOL_STALE_KEEP_BITS,
-                    source="asm",
+                    source="asm" if target == "INFO" else "direct",
                 )
                 STATE["STATS"]["ASM_CRC16"] += delta["CRC16"]
             else:
@@ -1505,6 +1538,65 @@ def fast_demod(rx_data, ac_target):
 
     display_locked = time.time() < STATE["TRACK"]["LOCK_UNTIL"]
     return display_locked
+
+
+def resample_info_timing_compat(rx_data):
+    """Stretch captures carrying the observed 47-SPS INFO variant to 52 SPS."""
+    samples = np.asarray(rx_data)
+    if len(samples) <= 1:
+        return samples.copy()
+    ratio = TX_SPS / INFO_TIMING_COMPAT_TX_SPS
+    output_length = max(1, int(round(len(samples) * ratio)))
+    source_positions = np.arange(output_length, dtype=np.float64) / ratio
+    source_positions = np.minimum(source_positions, len(samples) - 1)
+    source_indices = np.arange(len(samples), dtype=np.float64)
+    real = np.interp(source_positions, source_indices, np.real(samples))
+    imag = np.interp(source_positions, source_indices, np.imag(samples))
+    output_dtype = np.complex64 if samples.dtype == np.complex64 else np.complex128
+    return (real + 1j * imag).astype(output_dtype, copy=False)
+
+
+def fast_demod(rx_data, ac_target):
+    target = TUNE_CFG["TARGET"]
+    if target != "INFO":
+        return _fast_demod_once(rx_data, ac_target)
+
+    stats = STATE["STATS"]
+    if STATE.get("INFO_TIMING_COMPAT_ACTIVE", False):
+        start_ac = int(stats.get("AC", 0))
+        start_crc16 = int(stats.get("CRC16", 0))
+        found = _fast_demod_once(resample_info_timing_compat(rx_data), ac_target)
+        useful = int(stats.get("AC", 0)) > start_ac or int(stats.get("CRC16", 0)) > start_crc16
+        if useful:
+            STATE["INFO_TIMING_COMPAT_MISS"] = 0
+        else:
+            misses = int(STATE.get("INFO_TIMING_COMPAT_MISS", 0)) + 1
+            STATE["INFO_TIMING_COMPAT_MISS"] = misses
+            if misses >= INFO_TIMING_COMPAT_MISS_LIMIT:
+                reset_tracking_state()
+        stats["INFO_TIMING_MODE"] = "47-to-52" if STATE.get("INFO_TIMING_COMPAT_ACTIVE") else "nominal"
+        return found
+
+    start_ac = int(stats.get("AC", 0))
+    start_crc16 = int(stats.get("CRC16", 0))
+    nominal_found = _fast_demod_once(rx_data, ac_target)
+    nominal_ac = int(stats.get("AC", 0)) - start_ac
+    nominal_crc16 = int(stats.get("CRC16", 0)) - start_crc16
+    if nominal_crc16 > 0 or nominal_ac >= INFO_TIMING_COMPAT_MIN_AC:
+        stats["INFO_TIMING_MODE"] = "nominal"
+        return nominal_found
+
+    reset_tracking_state()
+    compat_start_ac = int(stats.get("AC", 0))
+    compat_found = _fast_demod_once(resample_info_timing_compat(rx_data), ac_target)
+    compat_ac = int(stats.get("AC", 0)) - compat_start_ac
+    if compat_ac >= INFO_TIMING_COMPAT_MIN_AC:
+        STATE["INFO_TIMING_COMPAT_ACTIVE"] = True
+        STATE["INFO_TIMING_COMPAT_MISS"] = 0
+        stats["INFO_TIMING_MODE"] = "47-to-52"
+    else:
+        stats["INFO_TIMING_MODE"] = "nominal"
+    return nominal_found or compat_found
 
 
 # ==========================================
@@ -2582,7 +2674,7 @@ def main():
     last_dashboard = 0.0
 
     try:
-        sdr = adi.Pluto("ip:192.168.2.1")
+        sdr = adi.Pluto("ip:192.168.4.2")
         sdr.sample_rate = SDR_FS
         sdr.rx_buffer_size = RX_BUFFER_SIZE
         sdr.gain_control_mode_chan0 = "manual"

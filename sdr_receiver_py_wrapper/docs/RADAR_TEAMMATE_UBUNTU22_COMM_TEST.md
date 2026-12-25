@@ -200,7 +200,7 @@ ament_target_dependencies(your_target rclcpp sdr_receiver)
 确认 Pluto / AD936x 前端在线：
 
 ```bash
-iio_info -u ip:192.168.2.1 | head
+iio_info -u ip:192.168.4.2 | head
 ```
 
 若失败，先检查 USB 网卡、IP、供电和 IIO 服务。
@@ -654,7 +654,7 @@ start_receiver:=false
 import_allow_adi_stub:=true
 ```
 
-真实 RF 模式必须安装 `pyadi-iio` 并能 `iio_info -u ip:192.168.2.1`。
+真实 RF 模式必须安装 `pyadi-iio` 并能 `iio_info -u ip:192.168.4.2`。
 
 ### wrapper 不随 /match_info 改变状态
 
